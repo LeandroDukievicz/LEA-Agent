@@ -50,17 +50,26 @@ NO_GUI_BACKEND = (
 )
 
 
-def page_url(page: str, token: str | None = None) -> str:
+def base_url() -> str:
+    """Endereço do daemon, sem token -- seguro para imprimir."""
+    config = load()
+    return f"http://{config.server.host}:{config.server.port}"
+
+
+def page_url(page: str, token: str | None = None, **query: object) -> str:
     """URL de uma página da interface no daemon, com o token na query.
 
     O token viaja na query e some da URL no primeiro carregamento: a página o
     guarda e reescreve o endereço. Mesma decisão que o websocket do daemon já
     toma, e pelo mesmo motivo -- a URL não sai desta máquina.
     """
-    config = load()
-    base = f"http://{config.server.host}:{config.server.port}/app/{page}"
+    base = f"{base_url()}/app/{page}"
     token = token if token is not None else tokens.ui_token()
-    return f"{base}?{urlencode({'token': token})}" if token else base
+    params: dict[str, object] = {}
+    if token:
+        params["token"] = token
+    params.update({k: v for k, v in query.items() if v is not None})
+    return f"{base}?{urlencode(params)}" if params else base
 
 
 def avatar_url(token: str | None = None) -> str:
@@ -68,7 +77,7 @@ def avatar_url(token: str | None = None) -> str:
     return page_url("avatar.html", token)
 
 
-def dashboard_url(token: str | None = None) -> str:
+def dashboard_url(token: str | None = None, project: int | None = None) -> str:
     """URL do dashboard.
 
     Sem isto o dashboard era inalcançável como cliente do daemon. Ele é servido
@@ -79,8 +88,12 @@ def dashboard_url(token: str | None = None) -> str:
 
     A janela da LEA tinha o caminho desde o começo, porque `lea avatar` monta a
     URL com o token. O dashboard não tinha equivalente nenhum.
+
+    ``project`` vai na URL porque a página guarda ``projectId`` no localStorage
+    e usa esse número em toda mensagem do chat. Sem o parâmetro ela assumia 1 em
+    silêncio -- e por ficar guardado, o projeto errado persistia entre visitas.
     """
-    return page_url("", token)
+    return page_url("", token, project=project)
 
 
 def open_in_browser() -> str:

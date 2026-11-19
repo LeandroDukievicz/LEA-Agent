@@ -50,15 +50,35 @@ def test_as_paginas_declaram_icone():
         assert "data:image/svg+xml" in html, pagina
 
 
-def test_o_indicador_de_ligacao_nao_espera_um_segundo():
-    """A janela abria anunciando o texto do HTML por um segundo inteiro.
+def test_o_indicador_nao_abre_anunciando_desconexao():
+    """O texto inicial do HTML é o que a janela mostra até o script agir.
 
-    O indicador existe para não confundir desconectada com ociosa; atualizar só
-    no primeiro `setInterval` fazia dele a própria fonte da confusão. E a
-    atualização imediata precisa esperar o `defer` do `lea-presence.js`, ou
-    leria um `window.LeaPresence` que ainda não existe.
+    Era "○ sozinha", então a janela abria anunciando desconexão exatamente
+    enquanto conectava. O indicador existe para não confundir desconectada com
+    ociosa, e o atraso fazia dele a fonte da confusão. Isto cobra o estado
+    inicial, que é a parte observável; o `mostrar()` no `DOMContentLoaded` tem
+    verificação no navegador, não aqui.
     """
+    import re
+
     html = (APP / "avatar.html").read_text(encoding="utf-8")
-    assert "DOMContentLoaded" in html
-    assert "setInterval(mostrar" in html
-    assert "◐ ligando</span>" in html
+    marca = re.search(r'id="vinculo"[^>]*>([^<]*)<', html)
+    assert marca, "não achei o indicador de ligação"
+    inicial = marca.group(1).strip()
+    assert "sozinha" not in inicial, inicial
+
+
+def test_o_fim_de_turno_nao_deixa_a_cara_dela_travada():
+    """`Stop` chega como `message` sem texto, e isso não pode virar 'falando'.
+
+    O remapeamento de `Stop` para `message` mandava todo fim de turno para o
+    caminho 'reply', que aplica a cara de falando e só agendava a volta ao
+    neutro quando HÁ texto -- então a expressão travava indefinidamente ao fim
+    de cada resposta. Antes do remapeamento ela voltava ao neutro; a correção do
+    servidor trocou um acerto por um travamento.
+    """
+    js = (APP / "assets" / "lea-presence.js").read_text(encoding="utf-8")
+    # Mensagem sem texto é fim de turno, e fim de turno é 'idle'.
+    assert "texto ? 'reply' : 'idle'" in js
+    # E o 'reply' tem volta ao neutro mesmo sem texto e sem voz.
+    assert "else voltar();" in js

@@ -43,6 +43,44 @@ Enquanto o LEA não tem release, cada entrada é uma fase da especificação.
   documentação ou um CLI recebendo a expressão como prompt. Agora compara token
   a token, no começo de cada comando da linha.
 
+### Correções vindas da revisão de código
+
+- **A falha-aberta do hook não cobria a leitura do corpo.** Um 200 que não fosse
+  JSON — página de erro de proxy, corpo vazio — estourava com traceback e saída
+  1. Num `PreToolUse`, saída diferente de zero **barra a ferramenta**: um daemon
+  respondendo torto travaria toda chamada de ferramenta da máquina, o oposto da
+  invariante que o próprio comando declara. E o corpo era analisado duas vezes.
+- **O contexto chegava no formato certo e sem projeto.** O `lea hook` manda
+  `project` (o slug de `LEA_PROJECT`) e o servidor lia `project_id`, então era
+  `context_for(project_id=None)` em toda sessão de CLI: só páginas globais
+  entravam. O servidor passa a resolver o slug, e o hook passa a preferir
+  `LEA_MEMORY_CONTEXT` — que o launcher exporta com o projeto certo e que não
+  tinha **nenhuma leitura** no repositório.
+- **A cara dela travava em "falando" no fim de todo turno.** Com `Stop` remapeado
+  para `message`, o fim de turno caía no caminho 'reply', que aplica a expressão
+  e só agendava a volta ao neutro quando há texto. Antes do remapeamento ela
+  voltava ao neutro: a correção do servidor trocou um acerto por um travamento.
+- **A coleira podia ir para onde o git nem olha.** `hook_path` dizia respeitar
+  `core.hooksPath` e nunca lia a configuração, então num repositório com husky
+  ou pre-commit a coleira ia para `.git/hooks`, o relatório voltava ok e o
+  `fleet up` anunciava o push barrado. Provado num repositório de teste.
+- **`fleet up` recusa subir sem coleira**, em vez de avisar depois de a frota já
+  estar no ar. `--sem-coleira` para quem quer isso dito em voz alta.
+- **Liberação autônoma de comando protegido deixa rastro.** Ia só para o
+  `logger.info`: nada em `events`, nada no barramento. Agora vira `alert` com
+  `protected_allowed` nos dois. Se não há aprovação a pedir, tem de haver
+  rastro a ler.
+- **`lea dashboard` não imprime mais o token** no caminho de sucesso, aceita
+  `--project` (a página guardava `projectId` e assumia 1 em silêncio) e não
+  afirma "aberto no navegador" quando `webbrowser.open` devolve False.
+- **`lea doctor` acusa instalação antiga de hooks.** Sem `SessionEnd`, sessão de
+  CLI nunca encerra — e isso não falha em nada visível.
+- **Diagnóstico de hook ia para `debug`**, que nunca sai: o nível padrão é INFO
+  e o comando instalado não leva `--verbose`. Daemon fora do ar era silencioso.
+- Testes: o de silêncio do stdout não alcançava o código que dizia cobrir —
+  passava com a mudança revertida. Conferido por mutação. Os que liam substring
+  de HTML passaram a cobrar efeito, e o da coleira não supõe mais `.git/hooks`.
+
 ### Falhas encontradas varrendo o projeto
 
 - **O contexto de memória nunca chegava ao agente nos backends de CLI.** O

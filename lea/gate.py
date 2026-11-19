@@ -31,11 +31,21 @@ naquele instante, e enfileirar não produz decisão a tempo. Produz um agente se
 a ferramenta, parado, e a pessoa descobrindo horas depois que a tarefa morreu
 esperando. Dado o prompt, o papel resolve o que for necessário.
 
-O controle não desaparece: muda de lugar. Vai para a borda onde o trabalho sai
-da máquina -- o ``pre-push`` de ``lea/guard.py``, que o git executa antes de
-qualquer byte sair e que nenhuma flag de CLI desliga. Travar dentro da máquina
-custa autonomia e não compra segurança; travar na saída custa nada e compra a
-que importa. Por isso ``lea fleet up`` instala a coleira em vez de só anunciá-la.
+Para o que sai da máquina, o controle muda de lugar em vez de desaparecer: vai
+para o ``pre-push`` de ``lea/guard.py``, que o git executa antes de qualquer
+byte sair e que nenhuma flag de CLI desliga. Por isso ``lea fleet up`` instala a
+coleira em vez de só anunciá-la, e se recusa a subir sem ela.
+
+Seja dito com precisão, porque uma versão anterior deste texto não era precisa:
+a coleira cobre ``git push``. Ela **não** cobre ``rm -rf`` nem ``sudo``, que não
+passam por hook de git nenhum. Para esses dois a trava não foi realocada, foi
+retirada -- em troca de autonomia, com o estrago contido no disco desta máquina
+e não no mundo. Quem quiser os dois de volta na frota tem dois caminhos:
+``agent.gate_external_sessions`` não serve (é sobre sessão de fora), então é
+subir a frota em modo interativo ou tirar a autonomia daqui.
+
+Toda liberação deste tipo vira evento `alert` com `protected_allowed`, no
+barramento e em `events`: se não há aprovação a pedir, tem de haver rastro a ler.
 """
 
 from __future__ import annotations

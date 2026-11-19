@@ -12,7 +12,6 @@ import asyncio
 import json
 import logging
 import os
-import shlex
 import sys
 from typing import Annotated, Any
 
@@ -530,10 +529,31 @@ def hook(
         # propósito -- fechar aqui faria um restart do daemon travar todo
         # agente da máquina. Quem quiser o contrário troca a invariante, não
         # esta linha.
-        logging.getLogger(__name__).debug("hook %s não entregue: %s", event, exc)
+        # `warning`, não `debug`: o nível padrão deste CLI é INFO e o comando que
+        # os harnesses instalam não leva `--verbose`, então um `debug` aqui nunca
+        # era impresso em invocação nenhuma. O efeito era um daemon fora do ar
+        # completamente silencioso -- o LEA parava de registrar qualquer coisa e
+        # nada dizia. stderr não é o canal de protocolo, então avisar é seguro.
+        logging.getLogger(__name__).warning("hook %s não entregue: %s", event, exc)
         raise typer.Exit(0) from None
 
-    body = response.json() if isinstance(response.json(), dict) else {}
+    # Ler o corpo faz parte da entrega, então fica DENTRO da falha-aberta.
+    # Isto estava fora: um 200 que não fosse JSON -- página de erro de proxy,
+    # corpo vazio, qualquer intermediário no caminho -- fazia o `response.json()`
+    # estourar aqui, com traceback e saída 1. Num `PreToolUse`, saída diferente
+    # de zero BARRA a ferramenta: um daemon respondendo torto travaria toda
+    # chamada de ferramenta da máquina, que é o oposto exato da invariante
+    # declarada dez linhas acima. E chamava `.json()` duas vezes, reanalisando o
+    # bloco de memória inteiro a cada SessionStart -- o httpx não guarda.
+    try:
+        body = response.json()
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "hook %s: resposta ilegível do daemon: %s", event, exc
+        )
+        raise typer.Exit(0) from None
+    if not isinstance(body, dict):
+        body = {}
 
     decision = body.get("decision")
     if isinstance(decision, dict) and not decision.get("allow", True):
@@ -559,20 +579,48 @@ def hook(
     # O formato correto foi conferido em 2026-11-09 contra o hook do ai-memory
     # rodando nesta máquina, que injeta contexto e funciona: o CLI lê
     # `hookSpecificOutput.additionalContext`.
-    contexto = body.get("context")
-    if event == "SessionStart" and isinstance(contexto, str) and contexto.strip():
-        print(json.dumps({
-            "hookSpecificOutput": {
-                "hookEventName": "SessionStart",
-                "additionalContext": contexto,
-            }
-        }, ensure_ascii=False))
-        raise typer.Exit(0)
+    if event == "SessionStart":
+        contexto = _memory_context(body)
+        if contexto:
+            print(json.dumps({
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": contexto,
+                }
+            }, ensure_ascii=False))
+            raise typer.Exit(0)
 
     # Nada a dizer ao CLI: silêncio. Um hook que escreve JSON desconhecido em
     # stdout, a cada ferramenta usada, é ruído que o CLI pode marcar como falha.
     # O que serve para depurar vai para o log, que é stderr.
     logging.getLogger(__name__).debug("hook %s: %s", event, body)
+
+
+def _memory_context(body: dict[str, Any]) -> str:
+    """Bloco de memória a injetar no SessionStart, do melhor lugar disponível.
+
+    Prefere ``LEA_MEMORY_CONTEXT``, que o launcher exporta no ambiente da sessão
+    justamente para isto -- e que, até agora, NINGUÉM lia: a variável tinha uma
+    escrita e nenhuma leitura em todo o repositório.
+
+    Não é só economia de uma requisição. O launcher calcula o bloco com o
+    ``project_id`` de verdade; o caminho pelo daemon não tem projeto nenhum,
+    porque o hook manda o projeto como ``project`` (o slug) e o servidor lê
+    ``project_id``. Resultado: ``context_for(project_id=None)``, e só páginas
+    globais eram selecionáveis -- nenhuma memória do projeto chegava a uma sessão
+    de Codex ou Claude Code. O commit anterior consertou a FORMA da entrega e
+    deixou a seleção errada atrás dela; com o stdout agora silencioso, não
+    sobrava nem sintoma.
+
+    O servidor também passou a resolver o slug, para quem chega sem a variável.
+    Ler daqui continua sendo melhor: é o bloco que o launcher já escolheu para
+    esta sessão.
+    """
+    do_ambiente = os.environ.get("LEA_MEMORY_CONTEXT") or ""
+    if do_ambiente.strip():
+        return do_ambiente
+    do_daemon = body.get("context")
+    return do_daemon if isinstance(do_daemon, str) and do_daemon.strip() else ""
 
 
 @app.command()
@@ -826,6 +874,30 @@ async def _doctor() -> None:
         problems += 1
         table.add_row("banco", bad, str(exc))
 
+    # Hooks incompletos: a falha que mais parece "nada acontecendo".
+    #
+    # `LEA_HOOK_EVENTS` cresce de versão para versão -- `SessionEnd` entrou
+    # depois de `Stop` --, e uma instalação feita antes continua com o conjunto
+    # antigo. Sem `SessionEnd`, sessão de CLI nunca encerra: handoff nenhum é
+    # gerado e a fila de aprovação enche de linha indecidível. A matriz do
+    # `lea harnesses` já mostrava ◐ nesse caso, mas quem não desconfia não roda
+    # a matriz. Quem desconfia roda `doctor`.
+    try:
+        from lea.harnesses import all_harnesses
+
+        for harness in all_harnesses():
+            info = await harness.status()
+            faltando = [n for n in info.notes if "hooks instalados" in n]
+            if faltando:
+                problems += 1
+                table.add_row(
+                    f"hooks {harness.id}",
+                    bad,
+                    f"{faltando[0]} — rode `lea harnesses --install {harness.id}`",
+                )
+    except Exception as exc:
+        table.add_row("hooks", ok, f"não consegui conferir: {exc}")
+
     status.prime()
     stats = status.system_stats()
     table.add_row(
@@ -881,8 +953,11 @@ def open_avatar(
 
 @app.command("dashboard")
 def open_dashboard(
+    project: int = typer.Option(
+        1, "--project", "-p", help="Projeto a que o chat do dashboard fala."
+    ),
     print_only: bool = typer.Option(
-        False, "--url", help="Só imprime o endereço, sem abrir navegador."
+        False, "--url", help="Imprime o endereço (com o token) em vez de abrir."
     ),
 ) -> None:
     """Abre o dashboard no navegador, já ligado ao daemon.
@@ -900,16 +975,26 @@ def open_dashboard(
 
     from lea import desktop
 
-    url = desktop.dashboard_url()
-    if "token=" not in url:
-        err_console.print(
-            "[yellow]sem token da interface[/] — rode `lea doctor` para criá-lo."
-        )
-    console.print(url)
+    url = desktop.dashboard_url(project=project)
     if print_only:
+        # Só aqui o token vai para stdout, porque foi pedido. Imprimir sempre
+        # jogava o segredo no histórico do terminal, em log de `script`/tmux e em
+        # qualquer captura de CI -- e `lea avatar`, que faz a mesma coisa, imprime
+        # apenas host:porta. A página remove o token da URL no primeiro
+        # carregamento justamente para ele não ficar em histórico.
+        console.print(url)
         return
-    webbrowser.open(url)
-    console.print("aberto no navegador.")
+
+    if not webbrowser.open(url):
+        # `webbrowser.open` devolve False quando não há navegador -- homelab sem
+        # ambiente gráfico, SSH puro. Dizer "aberto" ali seria repetir, um nível
+        # acima, a falha que este comando existe para resolver: interface que não
+        # funciona e parece bem.
+        err_console.print("[yellow]não achei navegador nesta máquina.[/]")
+        console.print("Abra este endereço onde houver navegador:")
+        console.print(url)
+        return
+    console.print(f"dashboard aberto em [cyan]{desktop.base_url()}[/]")
 
 
 # ── frota ────────────────────────────────────────────────────────────────
@@ -971,6 +1056,11 @@ def _fleet_sessions(only_active: bool = True) -> list[dict[str, Any]]:
 @fleet_commands.command("up")
 def fleet_up(
     project: int = typer.Option(..., "--project", "-p", help="ID do projeto."),
+    sem_coleira: bool = typer.Option(
+        False,
+        "--sem-coleira",
+        help="Sobe a frota mesmo sem o pre-push instalado. O push dela não fica barrado.",
+    ),
 ) -> None:
     """Sobe os três agentes da frota: gerente, implementador e publicador.
 
@@ -979,7 +1069,24 @@ def fleet_up(
     humano fica na borda, no `pre-push`, que este comando instala.
     """
     config = load()
-    coleira = _instalar_coleira(project) if config.fleet.leash_publisher else None
+    quer_coleira = config.fleet.leash_publisher and not sem_coleira
+    coleira = _instalar_coleira(project) if quer_coleira else None
+    if quer_coleira and not coleira:
+        # Recusar, e não avisar depois. Com a frota autônoma, a coleira é o
+        # único controle humano que resta: subir três agentes soltos e só então
+        # imprimir que o push não está barrado é criar o buraco e relatá-lo.
+        # `--sem-coleira` existe para quem quer isso de propósito, dito em voz
+        # alta, e não por um aviso que rolou para fora da tela.
+        err_console.print(
+            "[red]não instalei a coleira[/] — a frota é autônoma e o push dela "
+            "não ficaria barrado por nada."
+        )
+        console.print(
+            "Conserte o repositório do projeto, ou suba assim mesmo com "
+            "[cyan]lea fleet up --sem-coleira[/]."
+        )
+        raise typer.Exit(1)
+
     table = Table(title=f"Frota no projeto {project}")
     for column in ("Papel", "Harness", "Sessão", "Worktree"):
         table.add_column(column)
@@ -1006,13 +1113,11 @@ def fleet_up(
     console.print("Papéis em modo [cyan]autônomo[/]: resolvem sem pedir aprovação.")
     if coleira:
         console.print(f"Coleira [green]ativa[/] em {coleira}: push da frota é barrado pelo git.")
-    elif config.fleet.leash_publisher:
-        console.print(
-            "[red]Coleira não instalada[/] — o push da frota NÃO está barrado. "
-            "Rode `lea fleet guard` no repositório."
-        )
     else:
-        console.print("Publicador [red]sem coleira[/]: pode publicar sozinho.")
+        console.print(
+            "Publicador [red]sem coleira[/]: pode publicar sozinho."
+            + (" (--sem-coleira)" if sem_coleira else "")
+        )
     console.print("Acompanhe em [cyan]lea fleet status[/] ou no dashboard.")
 
 

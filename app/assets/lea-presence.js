@@ -81,17 +81,22 @@
         case 'working':                                  // a run started, a tool fired, approval pending
           this.apply('thinking');
           break;
-        case 'reply':
+        case 'reply': {
           this.apply('speaking');
           const avatar = this.node();
-          if (detail.text && avatar?.speak) {
-            avatar.speak(detail.text).catch(() => {
-              // No voice installed: hold the speaking face for about as long as reading it takes.
-              setTimeout(() => this.state === 'speaking' && this.apply('neutral'),
-                         Math.min(9000, 1200 + detail.text.length * 45));
-            });
-          }
+          // A volta ao neutro é agendada SEMPRE, e não só no `catch` do `speak`.
+          // Antes, um 'reply' sem texto -- ou sem voz instalada, ou com um
+          // `speak` que resolve sem avisar -- deixava a cara de falando sem
+          // nenhum caminho de volta. `LINGER.speaking` é 0, então nada mais a
+          // tirava dali.
+          const leitura = Math.min(9000, 1200 + detail.text.length * 45);
+          const voltar = () => setTimeout(
+            () => this.state === 'speaking' && this.apply('neutral'), leitura,
+          );
+          if (detail.text && avatar?.speak) avatar.speak(detail.text).catch(voltar);
+          else voltar();
           break;
+        }
         case 'idle':
           this.apply('neutral');
           break;
@@ -104,7 +109,17 @@
       if (!type) return;
       if (type === 'session_start') { this.session = event.session_id; this.signal('working'); }
       else if (type === 'tool_call' || type === 'tool_result' || type === 'alert') this.signal('working');
-      else if (type === 'message') this.signal('reply', {text: event.payload?.text || ''});
+      // A `message` com texto é ela dizendo algo; sem texto é fim de turno.
+      // O hook `Stop` passou a chegar como `message` (ele é fim de TURNO, não de
+      // sessão), e vem sem texto -- então caía em 'reply', que aplica a cara de
+      // falando e só agenda a volta ao neutro quando HÁ texto. Resultado: a cara
+      // dela travava em "falando" no fim de cada resposta, indefinidamente.
+      // Antes do remapeamento o `Stop` virava 'idle' e ela voltava ao neutro; a
+      // correção do lado do servidor trocou um acerto por um travamento.
+      else if (type === 'message') {
+        const texto = event.payload?.text || '';
+        this.signal(texto ? 'reply' : 'idle', {text: texto});
+      }
       else if (type === 'session_end') this.signal('idle');
     },
 

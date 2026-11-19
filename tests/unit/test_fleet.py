@@ -181,9 +181,15 @@ def test_a_coleira_instala_no_repositorio_do_projeto(tmp_path, monkeypatch):
         cli, "_api_call", lambda *a, **k: {"projects": [{"id": 3, "path": str(repo)}]}
     )
 
+    from lea import guard
+
     destino = cli._instalar_coleira(3)
-    assert destino == str(repo / ".git" / "hooks" / "pre-push")
-    assert (repo / ".git" / "hooks" / "pre-push").exists()
+    # Onde o git realmente executaria, e não `.git/hooks` fixo: numa máquina com
+    # `core.hooksPath` global o caminho é outro, e supor o padrão fazia o teste
+    # falhar em quem usa husky ou pre-commit.
+    esperado = guard.hook_path(repo)
+    assert destino == str(esperado)
+    assert esperado.is_file()
 
 
 def test_sem_repositorio_git_a_coleira_avisa_em_vez_de_fingir(tmp_path, monkeypatch):

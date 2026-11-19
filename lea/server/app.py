@@ -78,6 +78,39 @@ _HOOK_EVENT_TYPES = {
 HOOK_EVENTS = frozenset(_HOOK_EVENT_TYPES)
 
 
+async def _project_of_hook(
+    conn: aiosqlite.Connection, payload: dict[str, Any]
+) -> int | None:
+    """Id do projeto de um hook, aceitando as duas formas que chegam.
+
+    O `lea hook` manda ``project`` -- o SLUG, que é o que o launcher exporta em
+    `LEA_PROJECT` --, e isto lia ``project_id``. Nenhum dos dois lados estava
+    errado isolado, e o resultado era `project_id=None` em toda sessão de CLI:
+    só páginas globais entravam na seleção, e nenhuma memória do projeto chegava
+    a um Codex ou Claude Code. O bug sobreviveu ao conserto da forma de entrega
+    porque não produz erro -- produz um bloco de contexto mais pobre, que
+    ninguém compara com o que deveria ser.
+    """
+    bruto = payload.get("project_id")
+    if isinstance(bruto, int):
+        return bruto
+    if isinstance(bruto, str) and bruto.isdigit():
+        return int(bruto)
+
+    slug = payload.get("project")
+    if isinstance(slug, int):
+        return slug
+    if not isinstance(slug, str) or not slug.strip():
+        return None
+    if slug.isdigit():
+        return int(slug)
+    async with conn.execute(
+        "SELECT id FROM projects WHERE slug = ?", (slug.strip(),)
+    ) as cursor:
+        row = await cursor.fetchone()
+    return int(row["id"]) if row is not None else None
+
+
 async def _session_exists(conn: aiosqlite.Connection, session_id: str) -> bool:
     async with conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)) as cursor:
         return await cursor.fetchone() is not None
@@ -387,6 +420,39 @@ async def receive_hook(event_name: str, request: Request) -> dict[str, Any]:
                 },
                 session_id=session_id,
             )
+        elif verdict.get("autonomous") or verdict.get("external"):
+            # Liberação de comando protegido precisa deixar rastro.
+            #
+            # A docstring do portão e o commit diziam que o padrão "fica
+            # registrado", e ele ia só para o `logger.info` do daemon: nada em
+            # `events`, nada no barramento, nada em `lea approvals list`. Ou
+            # seja, o único mecanismo que hoje PERMITE `sudo` e `rm -rf` em
+            # silêncio era o que menos deixava história -- enquanto a fila de
+            # aprovação expira em vez de apagar, de propósito, porque "a fila é
+            # registro de quem pediu o quê".
+            #
+            # Vai para o barramento (Live Feed, janela da LEA) e, quando a sessão
+            # é nossa, para `events`, que é a única tabela onde isso sobrevive ao
+            # reinício do daemon.
+            liberacao = {
+                "event": "protected_allowed",
+                "pattern": verdict.get("pattern"),
+                "command": gate.command_of(payload.get("tool_input")),
+                "tool": str(payload.get("tool_name") or ""),
+                "reason": "sessão autônoma" if verdict.get("autonomous") else "sessão de fora",
+            }
+            request.app.state.bus.emit("alert", liberacao, session_id=session_id)
+            if session_id and await _session_exists(request.app.state.db, session_id):
+                await request.app.state.db.execute(
+                    "INSERT INTO events (session_id, at, type, payload_json) "
+                    "VALUES (?, ?, 'alert', ?)",
+                    (
+                        session_id,
+                        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        json.dumps(liberacao, ensure_ascii=False),
+                    ),
+                )
+                await request.app.state.db.commit()
 
     if event_name == "SessionStart":
         # O agente que está subindo recebe o bloco de memória para injetar.
@@ -394,7 +460,7 @@ async def receive_hook(event_name: str, request: Request) -> dict[str, Any]:
         memory: Memory = request.app.state.memory
         config: Config = request.app.state.config
         selection = await memory.context_for(
-            project_id=payload.get("project_id"),
+            project_id=await _project_of_hook(request.app.state.db, payload),
             task=str(payload.get("task") or ""),
             budget_tokens=config.memory.inject_budget_tokens,
         )

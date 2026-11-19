@@ -594,15 +594,14 @@ docs/screenshots/  capturas de tela em alta resolução
 Para rodar a interface localmente:
 
 ```bash
-python3 -m http.server 8731
-# Acesse: http://127.0.0.1:8731/app/index.html
+lea dashboard            # abre no navegador, com token e projeto
+lea dashboard -p 2       # outro projeto
+lea dashboard --url      # só imprime o endereço
 ```
 
-Ou acesse pelo daemon ativo (mesma origem da API):
-
-```bash
-http://127.0.0.1:7420/app/index.html?token=$(cat ~/.lea/ui_token)&project=1
-```
+Servir o diretório com `python3 -m http.server` **não** funciona: outra origem,
+sem token, e a API fora de alcance. Tem de ser servido pelo próprio daemon, que
+é o que `lea dashboard` faz.
 
 ---
 

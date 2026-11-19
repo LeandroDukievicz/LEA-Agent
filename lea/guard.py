@@ -24,6 +24,7 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -75,12 +76,43 @@ class GuardReport:
         return self.problem is None
 
 
-def hook_path(repo: Path) -> Path:
-    """Caminho do ``pre-push``, respeitando ``core.hooksPath`` e worktree.
+def hooks_dir_config(repo: Path) -> Path | None:
+    """``core.hooksPath``, se estiver configurado neste repositório ou global.
 
-    Num worktree, ``.git`` é um arquivo apontando para o diretório real. Sem
-    resolver isso o hook seria escrito num lugar que o git nunca lê.
+    Quando está, o git lê os hooks DALI e ignora `.git/hooks` por completo --
+    é o que husky, pre-commit e qualquer diretório de hooks compartilhado usam.
+    A docstring daqui dizia que respeitávamos essa configuração e o código nunca
+    a leu: a coleira ia para `.git/hooks/pre-push`, o relatório voltava ok, e o
+    `fleet up` anunciava "push da frota é barrado pelo git" enquanto o git nem
+    olhava para aquele arquivo. Era exatamente a falha que o comando foi escrito
+    para acabar -- anunciar trava que não existe --, cometida pela coleira.
     """
+    try:
+        saida = subprocess.run(
+            ["git", "-C", str(repo), "config", "--get", "core.hooksPath"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    bruto = saida.stdout.strip()
+    if saida.returncode != 0 or not bruto:
+        return None
+    caminho = Path(os.path.expanduser(bruto))
+    # O git resolve caminho relativo a partir do topo da árvore de trabalho.
+    return caminho if caminho.is_absolute() else (repo / caminho)
+
+
+def hook_path(repo: Path) -> Path:
+    """Caminho do ``pre-push`` que o git realmente vai executar.
+
+    Respeita ``core.hooksPath`` e worktree. Num worktree, ``.git`` é um arquivo
+    apontando para o diretório real; sem resolver isso o hook seria escrito num
+    lugar que o git nunca lê.
+    """
+    configurado = hooks_dir_config(repo)
+    if configurado is not None:
+        return configurado / "pre-push"
+
     git = repo / ".git"
     if git.is_file():
         texto = git.read_text(encoding="utf-8", errors="replace").strip()
