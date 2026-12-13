@@ -68,7 +68,7 @@ Cada fatia é `{estado: 'carregando'|'pronto'|'vazio'|'erro', em: <timestamp>, e
 | `servidor` | `{host, port, exposed}` | `GET /api/overview` |
 | `projetos` | `[{id, slug, name, path, remote, branch, autonomy}]` | `GET /api/projects` |
 | `sessoes` | `[{id, project_id, harness, status, mode, branch, started_at, task}]` | `GET /api/sessions` |
-| `eventos` | `[{id, at, type, session_id, project_id, payload}]` | `GET /api/events` + `/ws` |
+| `eventos` | `[{id, at, type, session_id, project_id, harness, payload}]` | `GET /api/events` + `/ws` |
 | `handoffs` | `[{id, status, title, session_id, project_id, created_at}]` | `GET /api/handoffs` |
 | `aprovacoes` | `[{id, session_id, command, status, created_at}]` | `GET /api/agent/approvals` |
 | `paginas` | `{arvore[], total, por_tier{}}` | `GET /api/tree` + `GET /api/pages` |
@@ -77,6 +77,17 @@ Cada fatia é `{estado: 'carregando'|'pronto'|'vazio'|'erro', em: <timestamp>, e
 | `canais` | `[{kind, enabled, rotas[]}]` | `GET /api/channels` |
 | `harnesses` | `[{id, name, instalado, hooks, versao}]` | `GET /api/harnesses` |
 | `frota` | `{ativa, papeis[]}` | `GET /api/fleet` |
+
+Duas colunas da tabela acima **não existem no banco** e vêm de junção ou de
+lugar nenhum — vale registrar, porque é onde o protótipo inventava:
+
+- `events` só tem `session_id`. O `project_id` e o `harness` de um evento saem de
+  junção com `sessions`, e a rota é que faz isso: o mapeador de tela não tem como
+  ligar evento a harness sozinho, porque a sessão que gerou o evento pode já ter
+  encerrado e não estar mais na fatia `sessoes`.
+- **Uso de contexto não existe.** `sessions` tem `tokens_in`/`tokens_out`, e nada
+  que diga quanto da janela do modelo está ocupado. O protótipo mostrava uma barra cheia e "61%" por sessão: era invenção. Enquanto o daemon não medir isso, a
+  coluna CONTEXTO mostra traço.
 
 O nome da fatia é o contrato. O mapeador de tela **não conhece rota nenhuma** —
 se uma rota mudar de forma, muda a normalização na loja e nenhuma tela quebra.

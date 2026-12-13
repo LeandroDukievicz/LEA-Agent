@@ -165,6 +165,31 @@
     return hh + 'h' + String(min % 60).padStart(2, '0');
   }
 
+  // Tempo que falta, para agendamento: "em 12min", "em 2h". O espelho de
+  // rel(), que olha para trás. Sem isto a tela de cron teria que escolher
+  // entre mostrar a hora crua ou calcular subtração na apresentação.
+  function falta(valor, agora) {
+    var d = data(valor);
+    if (!d) return '—';
+    var seg = Math.floor((d.getTime() - (agora ? agora.getTime() : Date.now())) / 1000);
+    if (seg <= 0) return 'agora';
+    if (seg < 60) return 'em ' + seg + 's';
+    if (seg < 3600) return 'em ' + Math.floor(seg / 60) + 'min';
+    if (seg < 86400) return 'em ' + Math.floor(seg / 3600) + 'h';
+    return 'em ' + Math.floor(seg / 86400) + 'd';
+  }
+
+  // Cor por canal de mensagem. Canal que a interface não conhece fica neutro
+  // em vez de sem cor nenhuma -- borda invisível parece defeito de render.
+  var CH = {
+    TELEGRAM: C.cyan, DISCORD: C.vio, SLACK: C.mag, WHATSAPP: C.grn, INTERNO: C.mut
+  };
+
+  function canal(nome) {
+    var rotulo = String(nome || 'interno').toUpperCase();
+    return {channel: rotulo, chColor: CH[rotulo] || C.mut};
+  }
+
   // --- estado das fatias --------------------------------------------------
   // A invariante do painel: fatia sem resposta mostra o estado dela, nunca um
   // valor plausível. Estes três ajudantes existem para o mapeador não ter que
@@ -192,6 +217,7 @@
     h: h, st: st, bar: bar, harness: harness, codigo: codigo,
     statusLabel: statusLabel, tipoEvento: tipoEvento,
     brl: brl, num: num, pct: pct, data: data, hora: hora, rel: rel, desde: desde,
+    falta: falta, CH: CH, canal: canal,
     pronta: pronta, dados: dados, aviso: aviso
   };
 })();
