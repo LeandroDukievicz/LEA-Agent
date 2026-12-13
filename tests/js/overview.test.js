@@ -11,6 +11,7 @@ const path = require('node:path');
 const raiz = path.resolve(__dirname, '..', '..');
 global.window = {};
 require(path.join(raiz, 'app/assets/lea-ui.js'));
+require(path.join(raiz, 'app/assets/lea-eventos.js'));
 require(path.join(raiz, 'app/assets/paineis/overview.js'));
 
 const U = global.window.LeaUI;
@@ -83,12 +84,15 @@ const ESTADO = {
   ]}),
   servidor: f('pronto', {host: '127.0.0.1', port: 7420}),
   automacoes: f('pronto', [
-    {id: 1, name: 'consolidar sessões', status: 'active', next_run_at: '2026-12-13T16:42:00+00:00', channel: 'telegram'},
-    {id: 2, name: 'pausada', status: 'paused', next_run_at: '2026-12-13T16:31:00+00:00', channel: null}
+    {id: 1, name: 'consolidar sessões', status: 'active', next_run: '2026-12-13T16:42:00+00:00', channel: 'telegram'},
+    {id: 2, name: 'pausada', status: 'paused', next_run: '2026-12-13T16:31:00+00:00', channel: null}
   ]),
   eventos: f('pronto', [
     {id: 9, at: '2026-12-13T16:29:51+00:00', type: 'tool_call', harness: 'claude-code',
-     payload: {tool: 'Bash', input: {command: 'uv run pytest -q'}}, novo: true},
+     // Payload com os nomes que o harness manda de verdade (tool_name/tool_input),
+     // não os que pareciam razoáveis. Foi aqui que o teste concordou com o bug.
+     payload: {hook: 'PostToolUse', tool_name: 'Bash', tool_input: {command: 'uv run pytest -q'},
+               tool_response: {stdout: 'ok', stderr: ''}, duration_ms: 34}, novo: true},
     {id: 8, at: '2026-12-13T16:28:03+00:00', type: 'alert', harness: 'agy',
      payload: {event: 'protected_allowed', pattern: 'git push', command: 'git push origin main'}},
     {id: 6, at: '2026-12-13T16:20:00+00:00', type: 'session_end', harness: 'harness-que-nao-existe',

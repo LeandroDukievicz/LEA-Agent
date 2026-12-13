@@ -14,56 +14,11 @@
 
   var SEM_CONTEXTO = '▯▯▯▯▯▯▯▯▯▯  —';
 
-  // Texto de uma linha do feed. O payload de cada tipo de evento tem forma
-  // própria; aqui está o único lugar que sabe disso.
-  function textoDoEvento(ev, u) {
-    var p = ev.payload || {};
-    switch (String(ev.type || '')) {
-      case 'prompt':
-        return aspas(p.text || p.prompt || p.instruction);
-      case 'tool_call':
-      case 'tool_result':
-        return [p.tool, comando(p)].filter(Boolean).join(' ') || 'ferramenta';
-      case 'message':
-        return p.text || p.message || 'mensagem';
-      case 'skill':
-        return p.name ? 'skill "' + p.name + '"' + (p.version ? ' ' + p.version : '') : 'skill';
-      case 'memory':
-        return p.slug || p.page || p.path || 'memória';
-      case 'cron':
-        return p.instruction || p.instruction_nl || p.name || 'cron';
-      case 'alert':
-        return alerta(p);
-      case 'session_start':
-        return 'sessão iniciada' + (ev.harness ? ' · ' + ev.harness : '');
-      case 'session_end':
-        return 'sessão encerrada' + (p.handoff_id ? ' · handoff ' + p.handoff_id : '');
-      default:
-        return p.text || String(ev.type || '');
-    }
-  }
-
-  function aspas(t) { return t ? '"' + corta(t, 120) + '"' : 'prompt'; }
-
-  function comando(p) {
-    var c = p.command || (p.input && (p.input.command || p.input.file_path)) || p.file_path;
-    if (!c && p.input && p.input.argv) c = [].concat(p.input.argv).join(' ');
-    return c ? corta(String(c), 120) : '';
-  }
-
-  // Liberação de comando protegido em sessão autônoma: o motivo pelo qual o
-  // portão deixou passar é a informação que importa na linha.
-  function alerta(p) {
-    if (p.event === 'protected_allowed') {
-      return 'liberado em sessão autônoma: ' + corta(String(p.command || p.pattern || ''), 90);
-    }
-    return p.text || p.message || p.event || 'alerta';
-  }
-
-  function corta(t, n) {
-    t = String(t).replace(/\s+/g, ' ').trim();
-    return t.length > n ? t.slice(0, n - 1) + '…' : t;
-  }
+  // A leitura do payload de evento mora em assets/lea-eventos.js, porque o
+  // Console precisa exatamente da mesma coisa. Duas telas lendo payload por
+  // conta própria divergem na primeira mudança de harness -- e foi lendo o
+  // banco de verdade que se descobriu que o hook manda `tool_name`, não `tool`.
+  function ev() { return window.LeaEventos; }
 
   function milhar(n) {
     if (n === null || n === undefined || isNaN(Number(n))) return '—';
@@ -139,15 +94,15 @@
 
     // --- feed de atividade --------------------------------------------------
     var avisoEventos = u.aviso(estado.eventos, 'atividade');
-    var feed = eventos.slice(0, 14).map(function (ev) {
-      var estilo = u.harness(ev.harness);
-      var tipo = u.tipoEvento(ev.type);
+    var feed = eventos.slice(0, 14).map(function (evento) {
+      var estilo = u.harness(evento.harness);
+      var tipo = u.tipoEvento(evento.type);
       return Object.assign(estilo, {
-        ts: u.hora(ev.at),
+        ts: u.hora(evento.at),
         type: tipo,
         tColor: u.TYPE[tipo] || u.C.wht,
-        text: textoDoEvento(ev, u),
-        anim: ev.novo ? 'leaIn .4s ease-out' : 'none'
+        text: ev().linha(evento),
+        anim: evento.novo ? 'leaIn .4s ease-out' : 'none'
       });
     });
 
@@ -171,14 +126,14 @@
 
     // --- próximas cron ------------------------------------------------------
     var cronNext = automacoes
-      .filter(function (c) { return c.status === 'active' && c.next_run_at; })
-      .sort(function (a, b) { return String(a.next_run_at) < String(b.next_run_at) ? -1 : 1; })
+      .filter(function (c) { return c.status === 'active' && c.next_run; })
+      .sort(function (a, b) { return String(a.next_run) < String(b.next_run) ? -1 : 1; })
       .slice(0, 4)
       .map(function (c) {
         return Object.assign(u.canal(c.channel), {
-          time: u.hora(c.next_run_at).slice(0, 5),
-          'in': u.falta(c.next_run_at, agora),
-          title: corta(c.name || c.instruction_nl || '(sem descrição)', 80)
+          time: u.hora(c.next_run).slice(0, 5),
+          'in': u.falta(c.next_run, agora),
+          title: ev().primeiraLinha(c.name || c.instruction_nl || '(sem descrição)', 80)
         });
       });
 
@@ -275,5 +230,4 @@
   }
 
   window.LeaPaineis.overview = overview;
-  window.LeaPaineis._overviewInterno = {textoDoEvento: textoDoEvento, corta: corta};
 })();
