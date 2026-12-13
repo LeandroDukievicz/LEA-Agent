@@ -159,6 +159,27 @@ class CostsConfig(BaseModel):
     usd_brl: float = Field(default=5.40, gt=0)
     model_prices_usd_per_million: dict[str, ModelTokenPricing] = Field(
         default_factory=lambda: {
+            # Preços da referência de modelos da API Claude. Cache de escrita (5m/1h)
+            # e de leitura do Opus 5 não constam na referência: ficam no padrão do
+            # código (1,25x, 2x e 0,1x do preço de entrada).
+            # "claude-opus-5-5" tem entrada própria porque o casamento por prefixo
+            # o tomaria pela do "claude-opus-5" e cobraria o preço errado.
+            # Haiku 5.5 fica de fora: o preço muda acima de 100K tokens de prompt e
+            # o código ainda não tem faixas de preço.
+            "claude-opus-5": ModelTokenPricing(
+                input_usd_per_million=5.0,
+                output_usd_per_million=25.0,
+            ),
+            "claude-opus-5-5": ModelTokenPricing(
+                input_usd_per_million=4.0,
+                output_usd_per_million=20.0,
+                cache_read_usd_per_million=0.2,
+            ),
+            "claude-fable-5-2": ModelTokenPricing(
+                input_usd_per_million=8.0,
+                output_usd_per_million=40.0,
+                cache_read_usd_per_million=0.2,
+            ),
             "claude-sonnet-5": ModelTokenPricing(
                 input_usd_per_million=2.0,
                 output_usd_per_million=10.0,
@@ -241,7 +262,9 @@ def write_default(path: Path) -> Config:
     """Escreve um ``config.toml`` com os valores padrão e volta o objeto."""
     config = Config()
     path.parent.mkdir(parents=True, exist_ok=True)
-    payload = config.model_dump(mode="json")
+    # Campos None (ex.: cache de escrita sem preço na referência) não existem
+    # em TOML: somem do arquivo e voltam como None ao carregar.
+    payload = config.model_dump(mode="json", exclude_none=True)
     body = tomli_w.dumps(payload)
     path.write_text(_HEADER + body, encoding="utf-8")
     return config
