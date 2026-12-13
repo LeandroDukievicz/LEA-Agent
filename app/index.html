@@ -9,6 +9,11 @@
 <script src="assets/lea-eventos.js"></script>
 <script src="assets/lea-dados.js"></script>
 <script src="assets/paineis/overview.js"></script>
+<script src="assets/paineis/projetos.js"></script>
+<script src="assets/paineis/sessoes.js"></script>
+<script src="assets/paineis/skills.js"></script>
+<script src="assets/paineis/automacoes.js"></script>
+<script src="assets/paineis/canais.js"></script>
 <script src="assets/dc-runtime.js"></script>
 </head>
 <body>
@@ -1508,10 +1513,16 @@ class Component extends DCLogic {
     const modes=modesRaw.map(m=>{const a=s.lMode===m[0];return {label:m[1],desc:m[2],
       pick:()=>set({lMode:m[0],lTask:m[0]==='handoff'?`Continuar ${LP.handoff}: ${LP.handoffTitle}. Ler onde parou e resolver os itens em aberto.`:s.lTask}),
       border:a?C.mag:'#475c70',bg:a?'rgba(255,43,214,.07)':'transparent',color:a?C.mag:'#e6edf3',mark:a?'◆':'◇'}});
-    const memRows=LP.mem.map(m=>{const key=LP.id+m[0];const on=!s.lMemOff[key];return {slug:m[0],s:m[1],tk:m[2],mark:on?'▣':'□',color:on?C.mag:'#677b8e',textColor:on?'#e6edf3':'#7e8c9b',
-      toggle:()=>set({lMemOff:{...s.lMemOff,[key]:on}})}});
-    const memOn=LP.mem.filter(m=>!s.lMemOff[LP.id+m[0]]);
-    const memTk=memOn.reduce((a,m)=>a+parseFloat(m[2]),0).toFixed(1);
+    // As páginas de memória que seriam injetadas nesta sessão: o protótipo
+    // listava slug e força por projeto, e o daemon não tem isso -- `GET
+    // /api/tree` é global, sem recorte por projeto. Enquanto não houver rota,
+    // a lista fica vazia e o aviso diz por quê, em vez de mostrar páginas que
+    // ninguém garantiu que serão injetadas.
+    const memRows=[];
+    const memOn=[];
+    const memTk='—';
+    const memRowsAviso={vazio:true,cor:C.mut,
+      texto:'o daemon não informa quais páginas entram nesta sessão (tree é global)'};
     const isHo=s.lMode==='handoff'&&!!LP.handoff;
     const launch=()=>{
       const sid='s-'+hex();const br=s.lWorktree?s.lBranch:LP.branch;const task=s.lTask.trim()||'sessão interativa em '+LP.id;
@@ -1533,8 +1544,8 @@ class Component extends DCLogic {
       set({projects:[...s.projects,np],projSel:name,modal:false,npPath:'',npName:'',boot:null});};
 
     return {
-      threadGroups, th, threadCount:allT.length, runningCount:live.filter(t=>t.status==='ATIVA'||t.status==='INICIANDO').length,
-      projList, P:{...P,launchHere:()=>openL(P.id)}, running, hasRunning:running.length>0, noRunning:running.length===0, agentOpts:AG, modes, memRows, memSummary:`${memOn.length} páginas · ${memTk}k tokens`,
+      threadGroups, th, threadCount:allT.length, runningCount:contadores?contadores.sessions_active:'—',
+      projList, P:{...P,launchHere:()=>openL(P.id)}, running, hasRunning:running.length>0, noRunning:running.length===0, agentOpts:AG, modes, memRows, memSummary:memTk,
       lBranch:s.lBranch, lTask:s.lTask, onBranch:e=>set({lBranch:e.target.value}), onTask:e=>set({lTask:e.target.value}),
       wtMark:s.lWorktree?'▣':'□', wtColor:s.lWorktree?C.cyan:'#677b8e', toggleWt:()=>set({lWorktree:!s.lWorktree}), branchOpacity:s.lWorktree?1:.4,
       launchSummary:`${HS[s.lAgent].name} em ${LP.id} · ⎇ ${s.lWorktree?s.lBranch:LP.branch} · ${memOn.length} páginas`, launchNext:isHo?'assume o handoff e abre a sessão no console':s.lMode==='autonomo'?'roda em segundo plano; você acompanha pela lista RODANDO':'abre a nova sessão no console', launch, projOpts, launcher:s.launcher, closeLauncher:()=>set({launcher:false}), navGroups, goProjetos:()=>set({screen:'projetos'}),
@@ -1551,6 +1562,7 @@ class Component extends DCLogic {
       feedAviso:ov.feedAviso, agentsAviso:ov.agentsAviso, costsAviso:ov.costsAviso, cronAviso:ov.cronAviso,
       harnessCount:ov.harnessCount, orcamentoUsado:ov.orcamentoUsado,
       orcamentoTotal:ov.orcamentoTotal, hostLabel:ov.hostLabel,
+      memRowsAviso,
       versao, dataHoje, gatewayCor, gatewayRodape, gatewayInfo, wikiRodape,
       cronRodape:ov.cronNext.length?(ov.cronNext[0].time+' · '+ov.cronNext[0].title):'nenhuma cron agendada',
       cpuBar, cpuPct, memBar, memUso,
