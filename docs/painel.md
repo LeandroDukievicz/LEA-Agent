@@ -194,3 +194,23 @@ a borda real.
    lista de requisições**. Tela que não aparece na lista não está ligada,
    qualquer que seja o resultado dos testes.
 3. Daemon desligado: a página tem que mostrar erro, não dado plausível.
+
+## Dois defeitos pré-existentes que esta ligação revelou
+
+Não são do painel, e não foram consertados — ficam registrados porque custaram
+horas de diagnóstico e vão custar de novo:
+
+- **`lea/db/session.py:connect()` vaza a conexão quando a migração falha.**
+  `aiosqlite.Connection` é uma `Thread` **não-daemon**, e `migrate(conn)` roda
+  depois do `connect` sem `try/finally`. Migração que levanta deixa a thread
+  viva e o processo **não termina**. Foi isto que fez `uv run pytest` parar de
+  fechar: a suíte não falhava, pendurava — e um pytest que não termina parece
+  um teste lento, não um defeito.
+- **O daemon não sai com SIGTERM.** A porta fecha na hora e o processo fica;
+  precisou de SIGKILL nas três vezes. Algo no desligamento do `lifespan` não é
+  cancelado.
+
+E uma diferença intencional, para não parecer defeito: `GET /api/events` devolve
+ordem **decrescente** (feed, mais recente em cima) e `GET /api/sessions/{id}/events`
+devolve **crescente** (transcrição, do começo da conversa). As duas docstrings
+dizem isso.
