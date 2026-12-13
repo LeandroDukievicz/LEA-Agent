@@ -15,6 +15,7 @@
 <script src="assets/paineis/automacoes.js"></script>
 <script src="assets/paineis/canais.js"></script>
 <script src="assets/paineis/console.js"></script>
+<script src="assets/paineis/memoria.js"></script>
 <script src="assets/dc-runtime.js"></script>
 </head>
 <body>
@@ -1361,40 +1362,25 @@ class Component extends DCLogic {
     const CH=UI.CH;
 
     // memória
-    const treeRaw=[
-      ['lea-core','▾',0,'128','p'],['arquitetura','▸',1,'22','f'],['memoria','▾',1,'9','f'],
-      ['decaimento-de-forca.md','·',2,'','decaimento'],['tiers-e-promocao.md','·',2,'','tiers'],['formato-handoff.md','·',2,'','handoff'],['consolidacao-noturna.md','·',2,'','consol'],
-      ['decisoes','▸',1,'31','f'],['hooks','▸',1,'14','f'],
-      ['cliente-acme','▸',0,'342','p'],['infra-homelab','▸',0,'96','p'],['site-portfolio','▸',0,'41','p'],['pessoal','▸',0,'77','p'],['_global','▸',0,'12','p']
-    ];
-    const tree=treeRaw.map(t=>{const sel=t[4]===s.treeSel;return {label:t[0],icon:t[1],count:t[3],pad:(8+t[2]*14)+'px',
-      color:sel?C.wht:(t[2]===0?'#d7e3ee':'#8a99ab'),bg:sel?'rgba(255,43,214,.08)':'transparent',bc:sel?C.mag:'transparent',iconColor:sel?C.mag:(t[2]===0?C.cyan:'#677b8e'),
-      pick:()=>{if(t[4].length>1)set({treeSel:t[4]})}}});
-    const memTabs=[['page','PÁGINA'],['graph','GRAFO']].map(t=>{const a=s.memTab===t[0];return {label:t[1],go:()=>set({memTab:t[0]}),bg:a?'rgba(0,240,255,.06)':'transparent',color:a?C.cyan:'#7e8c9b',bc:a?C.cyan:'transparent'}});
-    const versions=[
-      {sha:'a3f9c12',when:'há 2h',msg:'ajusta meia-vida do tier warm para 21d',agent:'claude-code',hColor:C.mag},
-      {sha:'9e1b4d0',when:'ontem 23:00',msg:'consolida notas de 3 sessões',agent:'lea-agent',hColor:C.cyan},
-      {sha:'51c7a2e',when:'12 out',msg:'cria página a partir do ADR-07',agent:'codex',hColor:C.cyan}
-    ];
-    const nodes=[
-      ['decaimento-de-forca',400,290,11,'cur'],['tiers-e-promocao',250,190,7,'d'],['formato-handoff',560,180,7,'d'],['consolidacao-noturna',590,370,7,'d'],
-      ['adr-07-decaimento',230,390,7,'d'],['hooks/session-start',420,140,7,'d'],['handoff/hf-0x3e7a',420,450,6,'d'],
-      ['adr-04-git-como-db',90,280,4,'s'],['tiers/hot',150,110,4,'s'],['cliente-acme/webhooks',700,90,4,'s'],['mcp/servidor',560,60,4,'s'],
-      ['cron/consolidar',720,300,4,'s'],['backup-restic',730,450,4,'s'],['site-portfolio/forms',330,540,4,'s'],['adr-09-embeddings',120,470,4,'s'],['hooks/stop',300,60,4,'s'],['sessao/s-7f3a',560,520,4,'s']
-    ];
-    const edges=[[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,8],[1,7],[4,7],[4,14],[2,9],[2,10],[5,10],[5,15],[3,11],[3,12],[6,13],[6,16],[1,5],[2,3],[4,6],[11,12],[8,15],[9,10]];
+    // ---- tela 04 MEMÓRIA ----
+    const me=window.LeaPaineis.memoria(dados,UI,{agora:s.now,selecionado:s.treeSel,
+      aba:s.memTab==='graph'?'grafo':'pagina'});
+    const tree=me.tree.map(t=>Object.assign({},t,{pick:()=>{if(t.caminho)set({treeSel:t.caminho})}}));
+    const memTabs=me.memTabs.map(t=>Object.assign({},t,{go:()=>set({memTab:t.aba==='grafo'?'graph':'page'})}));
+    const versions=me.versions;
+    // O grafo chega descrito (nós com posição e arestas como pares) e é
+    // desenhado aqui: SVG é apresentação, e o mapeador tem que continuar
+    // sendo testável no node, sem React.
     const E=React.createElement;
-    const graph=E('svg',{viewBox:'0 0 800 600',style:{position:'absolute',inset:0,width:'100%',height:'100%'}},
-      E('defs',null,E('pattern',{id:'g',width:24,height:24,patternUnits:'userSpaceOnUse'},E('circle',{cx:1,cy:1,r:.8,fill:'#273b4c'}))),
-      E('rect',{width:800,height:600,fill:'url(#g)'}),
-      ...edges.map((e,i)=>{const a=nodes[e[0]],b=nodes[e[1]],d=e[0]===0;return E('line',{key:'e'+i,x1:a[1],y1:a[2],x2:b[1],y2:b[2],stroke:d?C.mag:C.cyan,strokeOpacity:d?.6:.22,strokeWidth:d?1.2:1,strokeDasharray:d?'none':'3 4'})}),
-      ...nodes.map((n,i)=>{const cur=n[4]==='cur',d=n[4]==='d';const col=cur?C.mag:d?C.cyan:'#4c6073';
-        return E('g',{key:'n'+i},
-          cur?E('circle',{cx:n[1],cy:n[2],r:24,fill:'none',stroke:C.mag,strokeOpacity:.3}):null,
-          E('rect',{x:n[1]-n[3],y:n[2]-n[3],width:n[3]*2,height:n[3]*2,transform:`rotate(45 ${n[1]} ${n[2]})`,fill:cur?C.mag:'#0a0a0f',stroke:col,strokeWidth:1.4,style:{filter:cur||d?`drop-shadow(0 0 6px ${col})`:'none'}}),
-          E('text',{x:n[1],y:n[2]+n[3]+16,textAnchor:'middle',fill:cur?C.wht:d?'#c4d0dc':'#7e8c9b',style:{font:`${cur?600:400} ${cur?12:10}px 'JetBrains Mono',monospace`}},n[0]))}));
+    const graph=E('svg',{viewBox:me.graph.viewBox,style:{position:'absolute',inset:0,width:'100%',height:'100%'}},
+      me.graph.arestas.map((a,n)=>E('line',{key:'a'+n,x1:a.x1,y1:a.y1,x2:a.x2,y2:a.y2,
+        stroke:a.cor,strokeOpacity:a.opacidade,strokeWidth:a.largura})),
+      me.graph.nos.map(no=>E('g',{key:'n'+no.id},
+        E('circle',{cx:no.x,cy:no.y,r:no.r,fill:no.preenchido?no.cor:'#000',
+          stroke:no.cor,strokeWidth:no.destaque?1.5:1}),
+        E('text',{x:no.x,y:no.y+no.r+11,textAnchor:'middle',fill:no.corTexto,
+          style:{font:"400 9.5px 'JetBrains Mono',monospace"}},no.rotulo))));
 
-    // sessões
     // ---- tela 06 HISTÓRICO & HANDOFFS ----
     const sessions=se.sessions;
     sessions.forEach(r=>{r.go=()=>{if(r.sessao)set({screen:'console',thread:r.sessao,extraMsgs:[]})}});
@@ -1537,7 +1523,9 @@ class Component extends DCLogic {
       versao, dataHoje, gatewayCor, gatewayRodape, gatewayInfo, wikiRodape,
       cronRodape:ov.cronNext.length?(ov.cronNext[0].time+' · '+ov.cronNext[0].title):'nenhuma cron agendada',
       cpuBar, cpuPct, memBar, memUso,
-      tree, memTabs, memPage:s.memTab==='page', memGraph:s.memTab==='graph', graph, versions,
+      tree, memTabs, memPage:me.memPage, memGraph:me.memGraph, graph, versions,
+      treeAviso:me.treeAviso, versionsAviso:me.versionsAviso, graphAviso:me.graphAviso,
+      graphResumo:me.graphResumo, pageAviso:me.pageAviso, treeTotal:me.treeTotal,
       sessions, sessFilters, handoffs, pendingCount:se.pendingCount,
       sessionsAviso:se.sessionsAviso, sessionsCabecalho:se.sessionsCabecalho, handoffsAviso:se.handoffsAviso,
       skillsAviso:sk.skillsAviso, resumoSkills:sk.resumo, cronsAviso:au.cronsAviso, resumoCrons:au.resumo,
