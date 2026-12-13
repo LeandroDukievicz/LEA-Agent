@@ -51,9 +51,19 @@ LeaDados.recarregar(chave)       // força refetch de uma fatia ('projetos', 'cu
 LeaDados.agir(acao, dados)       // escritas (aprovar, lançar sessão, parar)
 ```
 
-O token sai de `localStorage.lea_token` ou da query string (`?token=`), que é
-como `lea dashboard` entrega a página. Sem token o daemon responde 401 e a loja
-registra `erro` na fatia — não cai para dado de mentira.
+O token sai de `localStorage`, da query string (`?token=`, que é como
+`lea dashboard` entrega a página) ou do que o `lea-presence.js` já guardou. A
+ordem importa, e há uma pegadinha verificada no navegador: **o presence apaga o
+`?token=` da URL antes de a loja ler a query**, e guarda em `lea.api`, não em
+`lea_token`. Quem ler só `lea_token` encontra vazio. Por isso a loja encadeia as
+três fontes — e por isso recarregar `/app/` sem query nenhuma continua
+funcionando. Duas chaves para a mesma coisa é dívida: ou o presence grava as
+duas, ou se escolhe uma.
+
+Sem token o daemon responde 401, e as dezesseis fatias ficam em `erro` com
+`401 token inválido (GET /api/...)` e `dados: null` — não caem para dado de
+mentira. Com o daemon fora do ar, o texto é `daemon inalcançável em <base>`, que
+é o que a tela mostra, no lugar da mensagem crua do runtime.
 
 ### `LeaDados.estado`
 
@@ -99,6 +109,36 @@ em `eventos` (o feed é ao vivo de verdade) e marca para refetch a fatia que
 aquele tipo de evento suja — `session_start`/`session_end` sujam `sessoes` e
 `contadores`, `alert` suja `aprovacoes`, `memory` suja `paginas`. Sem isso a
 página ou mente ou precisa de polling em quinze endereços.
+
+### Onde a rota não entrega o que a fatia promete
+
+Levantado ligando a loja ao daemon real. Fica registrado porque é o que explica
+traço na tela sem que haja defeito nenhum:
+
+- **`skills`** pede `kind`, `execucoes`, `ultima`, `sucessos`, `versoes` e
+  `evoluiu_em`; `GET /api/skills` serve `id, name, description, version,
+  triggers, origin, path, updated_at`. O dado existe no banco, mas só em
+  `/api/skills/{name}/runs` e `/history` — e um fetch por skill não cabe numa
+  tela de lista. Até a listagem carregá-los, taxa de sucesso e histórico são
+  traço. **`updated_at` não vira `evoluiu_em`**: skill editada não é skill que
+  evoluiu.
+- **`automacoes.name` não existe.** `cron_jobs` não tem a coluna; vale o nome da
+  skill quando há, com `instruction_nl` ao lado.
+- **`paginas`**: `GET /api/pages` sem `q` devolve a mesma árvore de `/api/tree`
+  com `results` vazio, então só `/api/tree` é chamada. A árvore vem aninhada e a
+  loja a achata em pré-ordem com `nivel`; `total` e `por_tier` saem de andar
+  nessa árvore, e não de `contadores` — duas fontes para o mesmo número
+  discordam na primeira divergência de critério.
+- **O `/ws` não manda `id`, `project_id` nem `harness`** (ver `Event.as_dict` em
+  `lea/events.py`). Evento ao vivo entra no feed com esses três nulos, e a rota
+  `GET /api/events` manda os três: é por isso que o crachá de um evento recém
+  chegado pode nascer neutro e ganhar cor na recarga seguinte.
+- **`conexao.desde`** não vem de rota: é o instante observado em que o `/ws` abriu.
+
+Duas decisões da loja que valem conhecer: `custo` vira **erro inteira** se
+`/api/overview` ou `/api/costs` falhar (meia resposta de custo é o pior lugar
+para um número pela metade parecer completo), e enquanto `eventos` está em erro
+os eventos ao vivo ficam guardados mas não aparecem.
 
 ## Camada 3: os mapeadores (`window.LeaPaineis`)
 
