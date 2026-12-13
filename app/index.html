@@ -14,6 +14,7 @@
 <script src="assets/paineis/skills.js"></script>
 <script src="assets/paineis/automacoes.js"></script>
 <script src="assets/paineis/canais.js"></script>
+<script src="assets/paineis/console.js"></script>
 <script src="assets/dc-runtime.js"></script>
 </head>
 <body>
@@ -1284,7 +1285,6 @@ const SLASH=[
   ['/model','troca o modelo da sessão'],['/skills','lista e carrega skills'],['/compress','resume o contexto e libera tokens'],
   ['/memory','busca e injeta páginas da wiki'],['/handoff','encerra a sessão gerando handoff'],['/cron','agenda uma tarefa'],['/clear','limpa a conversa']
 ];
-const MODELS=[['claude-sonnet-4.5','200k · R$ 0,018/1k'],['gpt-5','272k · R$ 0,015/1k'],['gemini-2.5-pro','1M · R$ 0,012/1k'],['qwen3-coder · local','128k · grátis']];
 
 class Component extends DCLogic {
   state={
@@ -1416,70 +1416,40 @@ class Component extends DCLogic {
     const selCron=au.selCron;
 
     // console
-    const tools=[
-      {id:'t1',tool:'memory.search',args:'"backup restic falha"',result:'3 páginas',ms:'84ms',output:'infra-homelab/backup-restic.md     força 0.82\nhandoff/hf-0x3e61                  força 0.90\n_global/credenciais-b2.md          força 0.44'},
-      {id:'t2',tool:'bash',args:'restic -r b2:lea-backup snapshots --latest 1',result:'exit 0',ms:'2.1s',output:'ID        Time                 Host         Size\n4f1a9c2e  2026-10-26 03:00:12  homelab-01   4.215 GiB\n1 snapshots'},
-      {id:'t3',tool:'bash',args:'restic unlock && restic prune --max-unused 5%',result:'exit 0',ms:'3m12s',output:'removed 1 stale lock (pid 2231, criado 24/10 03:14)\nrepository contains 1.31 GiB of unused data\nprune concluído'},
-      {id:'t4',tool:'memory.write',args:'infra-homelab/backup-restic.md',result:'commit e07b3a1',ms:'140ms',output:'+ ## Incidente 26/10\n+ Prune bloqueado por lock órfão de job interrompido em 24/10.\n+ Correção: restic unlock antes do prune semanal.'},
-      {id:'t5',tool:'telegram.send',args:'@rafa · resumo do backup',result:'entregue',ms:'310ms',output:'Backup de ontem ok (4,2 GB). Prune estava travado por lock antigo; removi e rodei de novo, liberou 1,3 GB.'}
-    ];
-    const leaMsgs=[
-      {isUser:true,text:'o backup de ontem rodou? se falhou, tenta de novo e me avisa no telegram'},
-      ...tools.map(t=>{const ex=!!s.expanded[t.id];return {...t,isTool:true,expanded:ex,chev:ex?'▾':'▸',sColor:C.grn,toggle:()=>set({expanded:{...s.expanded,[t.id]:!ex}})}}),
-      {isAgent:true,text:'Rodou em parte. O snapshot de ontem (4,2 GB) está íntegro, mas o prune falhou por um lock antigo no B2, de um job interrompido dia 24. Removi o lock, rodei o prune de novo (liberou 1,3 GB) e te mandei o resumo no Telegram. Registrei a causa em infra-homelab/backup-restic.'},
-      {isAgent:true,streaming:s.extraMsgs.length===0,text:'Quer que eu crie uma skill que checa locks órfãos antes de cada prune'},
-      ...s.extraMsgs
-    ];
-    // threads (estilo lista de agentes)
-    const DONE=[
-      {id:'s-a91d',k:'CR',proj:'site-portfolio',title:'Formulários com server actions',status:'HANDOFF',up:'1h12',tokens:'221k',ho:'hf-0x3e7a'},
-      {id:'s-88f0',k:'GM',proj:'infra-homelab',title:'Backup restic no B2',status:'HANDOFF',up:'34m',tokens:'184k',ho:'hf-0x3e61'},
-      {id:'s-5d19',k:'CC',proj:'lea-core',title:'Rate limit no MCP de memória',status:'HANDOFF',up:'51m',tokens:'288k',ho:'hf-0x3e58'},
-      {id:'s-1e07',k:'CX',proj:'cliente-acme',title:'Mapear eventos do gateway de pagamento',status:'ENCERRADA',up:'58m',tokens:'302k'},
-      {id:'s-6b2a',k:'CC',proj:'lea-core',title:'Formato v2 do handoff e hook Stop',status:'ENCERRADA',up:'1h40',tokens:'611k'},
-      {id:'s-0f3c',k:'LE',proj:'pessoal',title:'Organizar notas de finanças 2026',status:'ENCERRADA',up:'12m',tokens:'48k'}
-    ];
-    const live=s.projects.flatMap(p=>p.running.map(r=>({id:r.id,k:r.k,proj:p.id,title:r.task,status:r.status,up:r.up,tokens:r.tokens})));
-    const allT=[...live,...DONE];
-    const thrItem=t=>{const a=s.screen==='console'&&s.thread===t.id;const sc=ST[t.status]||C.mut;const on=t.status==='ATIVA'||t.status==='INICIANDO';
-      return {...h(t.k),...t,sLabel:t.status.toLowerCase(),dot:on?sc:t.status==='HANDOFF'?C.mag:'#4c6073',glow:on?'0 0 6px '+sc:'none',
-        color:a?C.wht:on?'#c4d0dc':'#7e8c9b',bg:a?'rgba(0,240,255,.07)':'transparent',bc:a?C.cyan:'transparent',
-        open:e=>{if(e&&e.shiftKey){set({pins:{...s.pins,[t.id]:!s.pins[t.id]}})}else set({screen:'console',thread:t.id,extraMsgs:[]})}}};
-    const isRun=t=>['ATIVA','INICIANDO','PAUSADA'].includes(t.status);
-    const waiting=t=>t.status==='HANDOFF'&&t.ho&&!s.claimed[t.ho];
-    const rest=allT.filter(t=>!s.pins[t.id]);
+    // ---- tela 03 CONSOLE ----
+    const co=window.LeaPaineis.console(dados,UI,{agora:s.now,sessao:s.thread,rascunho:s.input,
+      modeloAberto:s.modelOpen,modelo:s.model,expandidos:s.expanded});
+    const messages=co.messages.map(m=>m.id?{...m,toggle:()=>set({expanded:{...s.expanded,[m.id]:!s.expanded[m.id]}})}:m);
+    const injected=co.injected;
+    const models=co.models.map(m=>({...m,bg:m.name===s.model?'rgba(0,240,255,.16)':'transparent',
+      pick:()=>set({model:m.name,modelOpen:false})}));
+
+    // A lista de conversas vinha de `s.projects`, a lista de mentira: era ela
+    // que fazia o rodapé contar agentes que não existiam. Agora sai das sessões
+    // e dos handoffs que o daemon tem.
+    const conversas=se.sessions.map(r=>Object.assign({},r,{id:r.sessao,title:r.summary,proj:r.project,
+      viva:r.sLabel==='ATIVA'||r.sLabel==='INICIANDO',espera:false}));
+    se.handoffs.forEach(hf=>{if(!hf.isClaimed) conversas.push(Object.assign({},hf,
+      {id:hf.handoffId,title:hf.title,proj:hf.project,sLabel:'HANDOFF',viva:false,espera:true}))});
+    const thrItem=t=>{const a=s.screen==='console'&&s.thread===t.id;const sc=ST[t.sLabel]||C.mut;
+      return Object.assign({},t,{sLabel:String(t.sLabel||'—').toLowerCase(),
+        dot:t.viva?sc:t.espera?C.mag:'#4c6073',glow:t.viva?'0 0 6px '+sc:'none',
+        color:a?C.wht:t.viva?'#c4d0dc':'#7e8c9b',bg:a?'rgba(0,240,255,.07)':'transparent',bc:a?C.cyan:'transparent',
+        open:e=>{if(e&&e.shiftKey){set({pins:Object.assign({},s.pins,{[t.id]:!s.pins[t.id]})})}
+          else set({screen:'console',thread:t.id,extraMsgs:[]})}})};
+    const isRun=t=>t.viva||t.sLabel==='PAUSADA';
+    const rest=conversas.filter(t=>!s.pins[t.id]);
     const threadGroups=[
-      {label:'◆ FIXADOS',color:C.mag,items:allT.filter(t=>s.pins[t.id]).map(thrItem),hint:'⇧ + clique para fixar',always:true},
-      {label:'● RODANDO',color:C.grn,items:rest.filter(isRun).map(thrItem),hint:'nenhum agente rodando'},
-      {label:'◇ AGUARDANDO VOCÊ',color:C.mag,items:rest.filter(waiting).map(thrItem),hint:'nenhum handoff pendente'},
-      {label:'○ RECENTES',color:'#7e8c9b',items:rest.filter(t=>!isRun(t)&&!waiting(t)).map(thrItem)}
-    ].map(g=>({...g,count:g.items.length,hasHint:!!g.hint&&(g.always||g.items.length===0)}));
-    const curT=allT.find(t=>t.id===s.thread)||allT[0];
-    const th={...h(curT.k),...st(curT.status),...curT,sLabel:curT.status,sColor:ST[curT.status]||C.mut,isLive:curT.status==='ATIVA'||curT.status==='INICIANDO'};
-    let messages=leaMsgs;
-    if(s.boot&&s.boot.sid===curT.id){
-      const B=s.boot,done=B.step>=B.lines.length;
-      messages=[{isUser:true,text:B.task},...B.lines.slice(0,B.step).map((l,i)=>({isSys:true,text:l,mark:i===0?'›':'✓',color:i===0?C.cyan:i===B.lines.length-1?C.grn:'#c4d0dc'})),
-        ...(done?[{isAgent:true,streaming:s.extraMsgs.length===0,text:'Pronto. Contexto e memória carregados, começando pela tarefa'}]:[]),...s.extraMsgs];
-    } else if(curT.id!=='s-c4d2'){
-      const P2=s.projects.find(p=>p.id===curT.proj);
-      const tid=curT.id;const ex=k=>!!s.expanded[tid+k];
-      const tool=(k,tool,args,result,ms,output)=>({isTool:true,id:tid+k,tool,args,result,ms,output,expanded:ex(k),chev:ex(k)?'▾':'▸',sColor:C.grn,toggle:()=>set({expanded:{...s.expanded,[tid+k]:!ex(k)}})});
-      const done=curT.status==='ENCERRADA'||curT.status==='HANDOFF';
-      messages=[
-        {isUser:true,text:curT.title.charAt(0).toLowerCase()+curT.title.slice(1)},
-        tool('a','memory.search',`"${curT.title}" · ${curT.proj}`,`${P2?P2.mem.length:2} páginas`,'91ms',(P2?P2.mem:[]).map(m=>m[0].padEnd(40)+'força '+m[1]).join('\n')||'—'),
-        tool('b','bash','git status --short',`exit 0`,'40ms',' M src/index.ts\n M README.md\n?? .lea/session.json'),
-        done?{isAgent:true,text:curT.status==='HANDOFF'?'Sessão encerrada com handoff. Onde parou, o que falhou e itens em aberto estão registrados para o próximo agente.':'Sessão encerrada. Resumo consolidado na wiki do projeto.'}
-            :{isAgent:true,streaming:s.extraMsgs.length===0,text:curT.status==='INICIANDO'?'Pensando':'Lendo o contexto do projeto e as páginas injetadas'},
-        ...s.extraMsgs
-      ];
-    }
+      {label:'◆ FIXADOS',color:C.mag,items:conversas.filter(t=>s.pins[t.id]).map(thrItem),hint:'⇧ + clique para fixar',always:true},
+      {label:'● RODANDO',color:C.grn,items:rest.filter(isRun).map(thrItem),hint:se.sessionsAviso.vazio?se.sessionsAviso.texto:'nenhum agente rodando'},
+      {label:'◇ AGUARDANDO VOCÊ',color:C.mag,items:rest.filter(t=>t.espera).map(thrItem),hint:'nenhum handoff pendente'},
+      {label:'○ RECENTES',color:'#7e8c9b',items:rest.filter(t=>!isRun(t)&&!t.espera).map(thrItem)}
+    ].map(g=>Object.assign({},g,{count:g.items.length,hasHint:!!g.hint&&(g.always||g.items.length===0)}));
+    const curT=conversas.find(t=>t.id===s.thread)||conversas[0]||{};
+    const th=Object.assign({},co.th,{up:curT.dur||'—',tokens:curT.tokens||'—'});
     const q=s.input.trim();
     const showSlash=q.startsWith('/')&&!q.includes(' ');
     const slashItems=SLASH.filter(c=>c[0].startsWith(q)).map((c,i)=>({cmd:c[0],desc:c[1],bg:i===0?'rgba(0,240,255,.16)':'transparent',pick:()=>set({input:c[0]+' '})}));
-    const models=MODELS.map(m=>({name:m[0],meta:m[1],bg:m[0]===s.model?'rgba(0,240,255,.16)':'transparent',pick:()=>set({model:m[0],modelOpen:false})}));
-    const injected=[{slug:'infra-homelab/backup-restic',s:'0.82'},{slug:'handoff/hf-0x3e61',s:'0.90'},{slug:'_global/preferencias-rafa',s:'0.95'}];
 
     // canais
     // ---- tela 08 CANAIS & AGENTES ----
@@ -1544,7 +1514,7 @@ class Component extends DCLogic {
       set({projects:[...s.projects,np],projSel:name,modal:false,npPath:'',npName:'',boot:null});};
 
     return {
-      threadGroups, th, threadCount:allT.length, runningCount:contadores?contadores.sessions_active:'—',
+      threadGroups, th, threadCount:conversas.length, runningCount:contadores?contadores.sessions_active:'—',
       projList, P:{...P,launchHere:()=>openL(P.id)}, running, hasRunning:running.length>0, noRunning:running.length===0, agentOpts:AG, modes, memRows, memSummary:memTk,
       lBranch:s.lBranch, lTask:s.lTask, onBranch:e=>set({lBranch:e.target.value}), onTask:e=>set({lTask:e.target.value}),
       wtMark:s.lWorktree?'▣':'□', wtColor:s.lWorktree?C.cyan:'#677b8e', toggleWt:()=>set({lWorktree:!s.lWorktree}), branchOpacity:s.lWorktree?1:.4,
@@ -1562,7 +1532,8 @@ class Component extends DCLogic {
       feedAviso:ov.feedAviso, agentsAviso:ov.agentsAviso, costsAviso:ov.costsAviso, cronAviso:ov.cronAviso,
       harnessCount:ov.harnessCount, orcamentoUsado:ov.orcamentoUsado,
       orcamentoTotal:ov.orcamentoTotal, hostLabel:ov.hostLabel,
-      memRowsAviso,
+      memRowsAviso, messagesAviso:co.messagesAviso, injectedAviso:co.injectedAviso,
+      modelsAviso:co.modelsAviso,
       versao, dataHoje, gatewayCor, gatewayRodape, gatewayInfo, wikiRodape,
       cronRodape:ov.cronNext.length?(ov.cronNext[0].time+' · '+ov.cronNext[0].title):'nenhuma cron agendada',
       cpuBar, cpuPct, memBar, memUso,
