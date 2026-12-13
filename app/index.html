@@ -1264,21 +1264,6 @@ const SCREENS=[
   {id:'automacoes',num:'07',label:'AUTOMAÇÕES',sub:'cron em linguagem natural',g:'SISTEMA'},
   {id:'canais',num:'08',label:'CANAIS & AGENTES',sub:'integrações e gateway',g:'SISTEMA'}
 ];
-const PROJ0=[
-  {id:'lea-core',path:'~/code/lea',remote:'github.com/rafa/lea',branch:'main',lang:'TypeScript',pages:128,commit:'a3f9c12 · há 2h',handoff:'hf-0x3e58',handoffTitle:'Rate limit no MCP de memória',
-    running:[{id:'s-7f3a',k:'CC',branch:'feat/decay-projection',status:'ATIVA',up:'47m',ctx:.61,tokens:'842k',task:'projeção de decaimento por tier'}],
-    mem:[['lea-core/memoria/decaimento-de-forca','0.71','1.8k'],['lea-core/hooks/session-start','0.88','1.2k'],['handoff/hf-0x3e58','0.90','0.9k'],['_global/preferencias-rafa','0.95','0.6k']]},
-  {id:'cliente-acme',path:'~/code/acme-pagamentos',remote:'gitlab.acme.com.br/pag/api',branch:'develop',lang:'Go',pages:342,commit:'7c2e910 · há 14min',handoff:'',
-    running:[{id:'s-2c91',k:'CX',branch:'fix/webhook-idempotencia',status:'ATIVA',up:'2h06',ctx:.38,tokens:'512k',task:'webhook de pagamento com retry'}],
-    mem:[['cliente-acme/webhooks','0.79','2.4k'],['cliente-acme/eventos-gateway','0.66','1.9k'],['_global/preferencias-rafa','0.95','0.6k']]},
-  {id:'infra-homelab',path:'~/homelab',remote:'github.com/rafa/homelab',branch:'main',lang:'Nix · Docker',pages:96,commit:'e07b3a1 · há 9min',handoff:'hf-0x3e61',handoffTitle:'Backup restic no B2',
-    running:[{id:'s-c4d2',k:'LE',branch:'main',status:'ATIVA',up:'1h33',ctx:.19,tokens:'396k',task:'sessão autônoma · crons e manutenção'}],
-    mem:[['infra-homelab/backup-restic','0.82','2.1k'],['handoff/hf-0x3e61','0.90','0.8k'],['infra-homelab/certificados','0.58','1.1k']]},
-  {id:'site-portfolio',path:'~/code/portfolio',remote:'github.com/rafa/portfolio',branch:'main',lang:'Next.js',pages:41,commit:'b81f0a3 · há 2min',handoff:'hf-0x3e7a',handoffTitle:'Formulários com server actions',
-    running:[],mem:[['site-portfolio/formularios','0.74','1.4k'],['handoff/hf-0x3e7a','0.90','0.9k'],['_global/preferencias-rafa','0.95','0.6k']]},
-  {id:'pessoal',path:'~/notas',remote:'local',branch:'main',lang:'Markdown',pages:77,commit:'3d0c7ee · ontem',handoff:'',running:[],
-    mem:[['pessoal/financas-2026','0.61','1.0k'],['_global/preferencias-rafa','0.95','0.6k']]}
-];
 const hex=()=>Math.floor(Math.random()*0xffff).toString(16).padStart(4,'0');
 const pad=n=>String(n).padStart(2,'0');
 const ts=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -1292,7 +1277,7 @@ class Component extends DCLogic {
     screen:this.props.startScreen||'overview', now:new Date(), memTab:'page', treeSel:'decaimento',
     sessFilter:'ALL', skillFilter:'Todas', claimed:{}, cronSel:2, modelOpen:false, model:'claude-sonnet-4.5',
     input:'/', expanded:{t2:true}, extraMsgs:[], liveFeed:[], feedN:0,
-    projects:PROJ0, projSel:'lea-core', lAgent:'CC', lMode:'interativo', lBranch:'feat/', lTask:'', lWorktree:true, lMemOff:{}, boot:null,
+    projSel:null, lAgent:'CC', lMode:'interativo', lBranch:'feat/', lTask:'', lWorktree:true, lMemOff:{}, boot:null,
     modal:false, npPath:'', npName:'', thread:'s-c4d2', pins:{'s-c4d2':true}, launcher:false, lProj:'lea-core',
     dadosTick:0
   };
@@ -1335,8 +1320,8 @@ class Component extends DCLogic {
     const memUso=sistema?(Number(sistema.memory_used_gb).toFixed(1).replace('.',',')+'G'):'—';
     // A wiki não expõe o sha do commit: traço, e não um sha plausível.
     const wikiRodape=contadores?(contadores.pages+' pág.'):'—';
-    const openL=(proj,agent,mode)=>{const p=s.projects.find(q=>q.id===proj)||s.projects[0];const ho=mode==='handoff';
-      set({launcher:true,lProj:p.id,lAgent:agent||s.lAgent,lMode:ho?'handoff':'interativo',lTask:ho?`Continuar ${p.handoff}: ${p.handoffTitle}. Ler onde parou e resolver os itens em aberto.`:'',lBranch:ho?'handoff/'+p.handoff:'feat/'})};
+    const openL=(proj,agent,mode)=>{const p=pr.projList.find(q=>q.projetoId===proj||q.id===proj)||pr.P;const ho=mode==='handoff';
+      set({launcher:true,lProj:p.projetoId,lAgent:agent||s.lAgent,lMode:ho?'handoff':'interativo',lTask:ho?`Continuar ${p.handoff}: ${p.handoffTitle}. Ler onde parou e resolver os itens em aberto.`:'',lBranch:ho?'handoff/'+p.handoff:'feat/'})};
     const cur=SCREENS.find(x=>x.id===s.screen)||SCREENS[0];
     const cursor=React.createElement('span',{style:{display:'inline-block',width:'0.6em',height:'1.1em',background:C.cyan,marginLeft:4,verticalAlign:'text-bottom',animation:'leaBlink 1s steps(1) infinite',boxShadow:'0 0 6px '+C.cyan}});
     const se=window.LeaPaineis.sessoes(dados,UI,{agora:s.now,filtro:s.sessFilter,reivindicados:s.claimed});
@@ -1453,8 +1438,8 @@ class Component extends DCLogic {
       r.openConsole=()=>set({screen:'console',thread:r.sessao,extraMsgs:[]});
       // Pausar e parar são escritas no daemon, não mudança de estado local: o
       // protótipo fingia o efeito mexendo numa lista em memória.
-      r.pause=()=>window.LeaDados&&window.LeaDados.agir('pausar-sessao',{id:r.sessao});
-      r.stop=()=>window.LeaDados&&window.LeaDados.agir('parar-sessao',{id:r.sessao});
+      r.pause=()=>window.LeaDados&&window.LeaDados.agir('pausar',{id:r.sessao});
+      r.stop=()=>window.LeaDados&&window.LeaDados.agir('parar',{id:r.sessao});
     });
 
     const LP=pr.projList.find(x=>x.projetoId===s.lProj||x.id===s.lProj)||pr.P;
@@ -1491,13 +1476,23 @@ class Component extends DCLogic {
         isHo?`handoff ${LP.handoff} assumido por ${HS[s.lAgent].name}`:'tarefa registrada na wiki do projeto',
         `sessão ${sid} ativa`
       ];
-      set({launcher:false,screen:'console',thread:sid,extraMsgs:[],input:'',boot:{proj:LP.id,sid,step:1,lines,task},lTask:'',lMode:'interativo',
-        claimed:isHo?{...s.claimed,[LP.handoff]:ts(s.now)}:s.claimed,
-        projects:s.projects.map(p=>p.id!==LP.id?p:{...p,handoff:isHo?'':p.handoff,running:[{id:sid,k:s.lAgent,branch:br,status:'INICIANDO',up:'agora',ctx:.03,tokens:'0',task},...p.running]})});
+      // Lançar é escrita no daemon, não mudança de estado local: o protótipo
+      // fingia a sessão nascendo, inventava um id e desenhava uma animação de
+      // boot que nunca correspondeu a processo nenhum.
+      set({launcher:false,screen:'console',extraMsgs:[],input:'',lTask:'',lMode:'interativo',
+        claimed:isHo?{...s.claimed,[LP.handoff]:ts(s.now)}:s.claimed,boot:null});
+      if(window.LeaDados) window.LeaDados.agir('lancar',{project_id:LP.projetoId,harness:s.lAgent,
+        mode:s.lMode==='autonomo'?'autonomous':(isHo?'handoff':'interactive'),task,branch:br,worktree:s.lWorktree})
+        .then(r=>{if(r&&r.ok&&r.dados&&r.dados.id) set({thread:r.dados.id});});
     };
-    const addProject=()=>{const path=s.npPath.trim();if(!path)return;const name=(s.npName.trim()||path.split('/').filter(Boolean).pop().replace('.git','')).toLowerCase();
-      const np={id:name,path,remote:path.includes('.')&&!path.startsWith('~')?path:'local',branch:'main',lang:'detectando…',pages:0,commit:'—',handoff:'',running:[],mem:[['_global/preferencias-rafa','0.95','0.6k']]};
-      set({projects:[...s.projects,np],projSel:name,modal:false,npPath:'',npName:'',boot:null});};
+    const addProject=()=>{const path=s.npPath.trim();if(!path)return;
+      const name=(s.npName.trim()||path.split('/').filter(Boolean).pop().replace('.git','')).toLowerCase();
+      // O projeto é criado pelo daemon, que inspeciona o repositório. O
+      // protótipo acrescentava um item com remoto adivinhado do caminho e
+      // linguagem "detectando…" que nunca detectava nada.
+      set({modal:false,npPath:'',npName:'',boot:null});
+      if(window.LeaDados) window.LeaDados.agir('criar_projeto',{path,name})
+        .then(()=>window.LeaDados.recarregar('projetos'));};
 
     return {
       threadGroups, th, threadCount:conversas.length, runningCount:contadores?contadores.sessions_active:'—',
@@ -1507,7 +1502,7 @@ class Component extends DCLogic {
       launchSummary:`${HS[s.lAgent].name} em ${LP.id} · ⎇ ${s.lWorktree?s.lBranch:LP.branch} · ${memOn.length} páginas`, launchNext:isHo?'assume o handoff e abre a sessão no console':s.lMode==='autonomo'?'roda em segundo plano; você acompanha pela lista RODANDO':'abre a nova sessão no console', launch, projOpts, launcher:s.launcher, closeLauncher:()=>set({launcher:false}), navGroups, goProjetos:()=>set({screen:'projetos'}),
       modal:s.modal, openModal:()=>set({modal:true}), closeModal:()=>set({modal:false}), npPath:s.npPath, npName:s.npName,
       onNpPath:e=>set({npPath:e.target.value}), onNpName:e=>set({npName:e.target.value}), addProject,
-      newSession:()=>openL(s.screen==='console'?curT.proj:P.id), goMemoria:()=>set({screen:'memoria'}), projCount:s.projects.length,
+      newSession:()=>openL(s.screen==='console'?curT.proj:P.id), goMemoria:()=>set({screen:'memoria'}), 
       isProjetos:s.screen==='projetos',
       scanlines:this.props.scanlines??true, cursor, nav, clock:ts(s.now),
       screenNum:cur.num, screenTitle:cur.label, screenSub:s.screen==='console'?`${th.proj} · ${HS[th.k].name}`:cur.sub,

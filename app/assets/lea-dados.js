@@ -1209,6 +1209,21 @@
       rota: function (d) { return '/api/agent/runs/' + id(d.id) + '/stop'; },
       suja: ['sessoes', 'contadores']
     },
+    // Abrir projeto: o daemon inspeciona o repositório e decide remoto,
+    // branch padrão e linguagem. A tela não adivinha nada disso.
+    criar_projeto: {
+      exige: ['path'],
+      metodo: 'POST',
+      rota: function () { return '/api/projects'; },
+      corpo: function (d) {
+        var corpo = {path: d.path};
+        if (d.name) corpo.name = d.name;
+        if (d.index_docs !== undefined) corpo.index_docs = !!d.index_docs;
+        if (d.allow_autonomous !== undefined) corpo.allow_autonomous = !!d.allow_autonomous;
+        return corpo;
+      },
+      suja: ['projetos', 'contadores']
+    },
     reivindicar: {
       exige: ['id'],
       metodo: 'POST',
