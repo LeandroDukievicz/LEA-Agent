@@ -1041,16 +1041,16 @@ def _project_label(project: Any) -> str:
     return str(project or "—")
 
 
-def _fleet_sessions(only_active: bool = True) -> list[dict[str, Any]]:
+def _fleet_sessions(only_active: bool = True) -> list[fleet.Member]:
     """Sessões da frota, reconhecidas pela marca no prompt de abertura.
 
-    Por padrão só as que ainda rodam: listar as encerradas junto faria
-    `fleet status` crescer para sempre e esconder o que importa.
+    Quem reconhece e filtra é `fleet.members`, e não este comando: a rota
+    `GET /api/fleet` responde o mesmo estado para a interface, e duas leituras
+    do mesmo estado divergem na primeira mudança.
     """
     body = _api_call("GET", "/api/sessions") or {}
     found = body.get("sessions", body) if isinstance(body, dict) else body
-    rows = [s for s in found if isinstance(s, dict) and fleet.is_fleet_session(s.get("task"))]
-    return [s for s in rows if s.get("status") == "active"] if only_active else rows
+    return fleet.members(found if isinstance(found, list) else [], only_active=only_active)
 
 
 @fleet_commands.command("up")
@@ -1207,15 +1207,13 @@ def fleet_status() -> None:
     table = Table(title="Frota")
     for column in ("Papel", "Harness", "Sessão", "Estado", "Projeto"):
         table.add_column(column)
-    for row in rows:
-        task = row.get("task") or ""
-        title = task.replace(fleet.TAG, "").strip().split("\n")[0] or "?"
+    for member in rows:
         table.add_row(
-            title,
-            str(row.get("harness") or "?"),
-            str(row.get("id") or "?"),
-            str(row.get("status") or "?"),
-            _project_label(row.get("project")),
+            member.title,
+            member.harness,
+            member.session_id,
+            member.status,
+            _project_label(member.project),
         )
     console.print(table)
 
@@ -1227,10 +1225,10 @@ def fleet_down() -> None:
     if not rows:
         console.print("Nenhuma sessão da frota para encerrar.")
         return
-    for row in rows:
-        result = _api_call("POST", f"/api/sessions/{row['id']}/stop", tolerate=True)
+    for member in rows:
+        result = _api_call("POST", f"/api/sessions/{member.session_id}/stop", tolerate=True)
         if isinstance(result, dict) and result.get("error"):
             # Sessão órfã: o daemon que a abriu morreu e a linha ficou ativa.
-            console.print(f"[yellow]já parada[/] {row['id']} ({result['error']})")
+            console.print(f"[yellow]já parada[/] {member.session_id} ({result['error']})")
         else:
-            console.print(f"encerrada {row['id']}")
+            console.print(f"encerrada {member.session_id}")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Any
 
@@ -23,6 +24,7 @@ __all__ = [
     "listing",
     "new_session_id",
     "pty",
+    "recent_events",
     "worktree",
 ]
 
@@ -150,6 +152,79 @@ async def events_of(
             "payload": _loads(row["payload_json"]),
         }
         for row in reversed(rows)
+    ]
+
+
+async def recent_events(
+    conn: aiosqlite.Connection,
+    *,
+    limit: int = 50,
+    project_id: int | None = None,
+    session_id: str | None = None,
+    types: Sequence[str] | None = None,
+    since: str | None = None,
+) -> list[dict[str, Any]]:
+    """Eventos da máquina inteira, do mais novo para o mais antigo.
+
+    Decrescente de propósito, e ao contrário de :func:`events_of`: quem lê aqui
+    é o feed de atividade do Overview, que desenha o mais recente em cima; quem
+    lê lá é o console de uma sessão, que desenha a conversa de cima para baixo.
+
+    ``payload`` sai **decodificado**, objeto e não texto de JSON -- a mesma
+    escolha de :func:`events_of`, pelo mesmo motivo: a coluna guarda JSON, e
+    devolver a string obrigaria todo consumidor a decodificar de novo e a
+    decidir sozinho o que fazer com linha corrompida. Aqui isso já está
+    decidido num lugar só, em ``_loads``: payload ilegível vira ``{}``.
+
+    ``project_id`` e ``harness`` **não existem em** ``events`` -- saem da junção
+    com ``sessions`` e podem vir nulos. A junção é LEFT porque evento de sessão
+    apagada não pode desaparecer do feed; já filtrar por ``project_id`` exclui
+    esses eventos, naturalmente: sem sessão não há projeto a que pertencer.
+
+    ``since`` é um corte inclusivo (``at >= since``) comparado como texto, o
+    que vale porque todo ``at`` é gravado em UTC no mesmo formato ISO-8601.
+    Quem chama normaliza antes; a rota faz isso.
+    """
+    sql = """
+        SELECT e.id, e.at, e.type, e.session_id,
+               s.project_id AS project_id, s.harness AS harness, e.payload_json
+        FROM events e LEFT JOIN sessions s ON s.id = e.session_id
+        WHERE 1 = 1
+    """
+    params: list[Any] = []
+    if project_id is not None:
+        sql += " AND s.project_id = ?"
+        params.append(project_id)
+    if session_id:
+        sql += " AND e.session_id = ?"
+        params.append(session_id)
+    if types:
+        sql += f" AND e.type IN ({', '.join('?' for _ in types)})"
+        params.extend(types)
+    if since:
+        sql += " AND e.at >= ?"
+        params.append(since)
+    # `id DESC` desempata o segundo: `at` tem precisão de segundo, e uma rajada
+    # de tool calls cai toda no mesmo instante. Sem o desempate a ordem dentro
+    # do segundo é a que o índice entregar, e duas chamadas da mesma consulta
+    # podem devolver o feed embaralhado.
+    sql += " ORDER BY e.at DESC, e.id DESC LIMIT ?"
+    params.append(limit)
+
+    async with conn.execute(sql, params) as cursor:
+        rows = await cursor.fetchall()
+
+    return [
+        {
+            "id": row["id"],
+            "at": row["at"],
+            "type": row["type"],
+            "session_id": row["session_id"],
+            "project_id": row["project_id"],
+            "harness": row["harness"],
+            "payload": _loads(row["payload_json"]),
+        }
+        for row in rows
     ]
 
 

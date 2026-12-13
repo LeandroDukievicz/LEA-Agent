@@ -25,7 +25,8 @@ e não aqui no código.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from dataclasses import dataclass
 from typing import Any
 
 #: Marca que identifica uma sessão como parte da frota, no texto da tarefa.
@@ -166,26 +167,100 @@ def task_for(role: Role, leashed: bool) -> str:
     return f"{TAG} {role.title}\n\n{brief}"
 
 
-@dataclass
+@dataclass(frozen=True)
 class Member:
-    """Uma sessão da frota, como a API devolveu."""
+    """Uma sessão da frota, como a listagem de sessões a devolveu.
 
-    role: str
+    ``role`` é o id do papel (``gerente``, ``implementador``, ``publicador``) e
+    vem nulo quando a sessão carrega a marca mas um título que não reconhecemos
+    -- prompt editado à mão, ou papel que já não existe. ``title`` é o que o
+    prompt de abertura declara, e é o que se mostra: nunca inventa papel.
+    """
+
+    role: str | None
+    title: str
     session_id: str
     harness: str
     status: str
+    project: Any = None
     worktree: str | None = None
-    problems: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "role": self.role,
+            "title": self.title,
             "session_id": self.session_id,
             "harness": self.harness,
             "status": self.status,
+            "project": self.project,
             "worktree": self.worktree,
-            "problems": self.problems,
         }
+
+
+def title_of(task: str | None) -> str:
+    """O título que ``task_for`` escreveu na primeira linha do prompt."""
+    first = (task or "").replace(TAG, "").strip().split("\n")[0].strip()
+    return first or "?"
+
+
+def role_of(task: str | None) -> Role | None:
+    """O papel que o prompt declara, casado pelo título. Nulo se não casar."""
+    if not is_fleet_session(task):
+        return None
+    title = title_of(task).casefold()
+    return next((role for role in ROLES if role.title.casefold() == title), None)
+
+
+def members(rows: Iterable[dict[str, Any]], *, only_active: bool = True) -> list[Member]:
+    """As sessões da frota dentro de uma listagem de sessões qualquer.
+
+    Recebe linhas prontas (o que ``sessions.listing`` devolve, que é o que
+    ``GET /api/sessions`` publica) em vez de ir ao banco, para a CLI -- que fala
+    com o daemon por HTTP -- e a rota -- que tem a conexão na mão -- usarem o
+    **mesmo** filtro. Enquanto a leitura morava dentro da CLI, perguntar o
+    estado da frota pela interface exigia reescrevê-la, e duas leituras do mesmo
+    estado divergem na primeira mudança.
+
+    Por padrão só as que ainda rodam: listar as encerradas junto faria o estado
+    crescer para sempre e esconder o que importa.
+    """
+    found = [
+        row for row in rows if isinstance(row, dict) and is_fleet_session(row.get("task"))
+    ]
+    if only_active:
+        found = [row for row in found if row.get("status") == "active"]
+    return [
+        Member(
+            role=(role.id if (role := role_of(row.get("task"))) else None),
+            title=title_of(row.get("task")),
+            session_id=str(row.get("id") or "?"),
+            harness=str(row.get("harness") or "?"),
+            status=str(row.get("status") or "?"),
+            project=row.get("project"),
+            worktree=row.get("worktree_path"),
+        )
+        for row in found
+    ]
+
+
+def status_of(
+    rows: Iterable[dict[str, Any]], *, only_active: bool = True
+) -> dict[str, Any]:
+    """O estado da frota como dado: o que ``lea fleet status`` imprime.
+
+    ``active`` responde a pergunta que a tela faz primeiro -- a frota está no ar?
+    -- sem obrigar quem lê a deduzir isso de uma lista vazia, que também seria o
+    resultado de uma falha de leitura.
+
+    E responde sempre sobre as sessões **vivas**, mesmo quando a lista pedida é
+    o histórico: pegar o estado da própria lista fazia ``active=false`` (pedir o
+    histórico) responder ``"active": true`` com vinte e uma sessões encerradas
+    dentro. Apareceu no primeiro curl contra o daemon de verdade, e seria um
+    semáforo verde no painel com a frota baixada.
+    """
+    found = members(rows, only_active=only_active)
+    alive = found if only_active else members(rows, only_active=True)
+    return {"active": bool(alive), "members": [member.as_dict() for member in found]}
 
 
 def payload_for(role: Role, project_id: int) -> dict[str, Any]:

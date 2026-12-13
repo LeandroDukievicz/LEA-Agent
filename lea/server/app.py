@@ -36,7 +36,7 @@ from lea.db import session as db
 from lea.memory import Memory
 from lea import handoffs
 from lea import skills
-from lea import gate, sessions
+from lea import fleet, gate, sessions
 from lea.agent import AgentService
 from lea.cron import CronScheduler
 from fastapi.staticfiles import StaticFiles
@@ -247,6 +247,24 @@ def get_config(request: Request) -> Config:
 # ── rotas ────────────────────────────────────────────────────────────────
 
 
+def _instant(raw: str) -> str:
+    """Corte temporal no formato em que ``events.at`` está gravado.
+
+    Normalizar em vez de comparar o texto cru: `at` é sempre
+    ``isoformat(timespec="seconds")`` em UTC, e um ``...Z`` ou um horário com
+    outro fuso compararia como string contra um formato que não é o dele.
+    """
+    try:
+        moment = datetime.fromisoformat(raw)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail=f"since não é uma data ISO-8601: {raw}"
+        ) from exc
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
     """Sem autenticação: serve para a interface descobrir se o daemon subiu.
@@ -303,6 +321,83 @@ async def cost_report(
         "total_brl": sum(float(row["cost_brl"] or 0) for row in items),
         "entries": items,
     }
+
+
+@app.get("/api/events", dependencies=[Depends(require_ui_token)])
+async def event_feed(
+    conn: Annotated[aiosqlite.Connection, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    project_id: Annotated[int | None, Query()] = None,
+    session_id: Annotated[str | None, Query()] = None,
+    types: Annotated[list[str] | None, Query(alias="type")] = None,
+    since: Annotated[str | None, Query()] = None,
+) -> dict[str, Any]:
+    """Feed de atividade da máquina inteira, do mais recente para o mais antigo.
+
+    Existia só ``GET /api/sessions/{id}/events``, de uma sessão. O feed do
+    Overview não é de uma sessão: é da máquina. Sem esta rota a página abria com
+    feed vazio até o primeiro evento novo chegar pelo ``/ws`` -- todo o
+    histórico invisível, e nenhuma forma de notar que ele existia.
+
+    ``payload`` vem **decodificado**, objeto e não texto de JSON, igual ao que
+    ``GET /api/sessions/{id}/events`` já devolve. Ser diferente aqui obrigaria o
+    painel a tratar o mesmo campo de dois jeitos dependendo de quem respondeu.
+
+    Filtros, todos opcionais e combináveis:
+
+    * ``limit`` -- teto de 500, padrão 50. O feed desenha ~14 linhas; devolver a
+      tabela inteira seria trabalho jogado fora a cada carga de página.
+    * ``project_id`` -- junção com ``sessions``; evento sem sessão fica de fora,
+      porque sem sessão não há projeto a que pertencer.
+    * ``session_id`` -- o mesmo recorte da rota por sessão, em ordem de feed.
+    * ``type`` -- repetível (``?type=alert&type=cron``). Tipo fora do vocabulário
+      da coluna é **recusado** com 422: respondendo 200 com lista vazia, um erro
+      de digitação no painel se leria na tela como "não aconteceu nada".
+    * ``since`` -- corte inclusivo, ISO-8601 (``2026-11-09``,
+      ``2026-11-09T20:00:00Z``). Sem fuso, assume-se UTC, que é como todo ``at``
+      é gravado.
+    """
+    if types is not None:
+        unknown = [kind for kind in types if kind not in events.TYPES]
+        if unknown:
+            raise HTTPException(
+                status_code=422,
+                detail=f"tipo de evento desconhecido: {', '.join(unknown)}",
+            )
+    return {
+        "events": await sessions.recent_events(
+            conn,
+            limit=limit,
+            project_id=project_id,
+            session_id=session_id,
+            types=types,
+            since=_instant(since) if since else None,
+        )
+    }
+
+
+@app.get("/api/fleet", dependencies=[Depends(require_ui_token)])
+async def fleet_state(
+    conn: Annotated[aiosqlite.Connection, Depends(get_db)],
+    active: Annotated[bool, Query()] = True,
+) -> dict[str, Any]:
+    """Estado da frota: o mesmo conteúdo que ``lea fleet status`` imprime.
+
+    Quem decide o que é "a frota" é ``lea.fleet``, e não esta rota: a marca no
+    prompt de abertura, o papel que o título declara e o filtro de sessão viva
+    moram em ``fleet.members``, que a CLI também chama. O comando já existia e a
+    interface não tinha como perguntar -- e reescrever a leitura aqui faria o
+    painel e o terminal responderem coisas diferentes na primeira mudança.
+
+    ``active=false`` traz também as encerradas, que é o histórico da frota.
+    """
+    # Sem estreitar por status no SQL de propósito, embora daria: "o que conta
+    # como viva" é regra da frota, e repeti-la aqui seria a segunda cópia que
+    # esta rota existe para não ter. A verificação por mutação mostrou o custo
+    # exato disso -- com o `WHERE status = 'active'` no lugar, quebrar o filtro
+    # dentro de `fleet.members` não mudava a resposta desta rota.
+    rows = await sessions.listing(conn, limit=500)
+    return fleet.status_of(rows, only_active=active)
 
 
 @app.websocket("/ws")

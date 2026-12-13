@@ -1365,7 +1365,7 @@ class Component extends DCLogic {
     // ---- tela 04 MEMÓRIA ----
     const me=window.LeaPaineis.memoria(dados,UI,{agora:s.now,selecionado:s.treeSel,
       aba:s.memTab==='graph'?'grafo':'pagina'});
-    const tree=me.tree.map(t=>Object.assign({},t,{pick:()=>{if(t.caminho)set({treeSel:t.caminho})}}));
+    const tree=me.tree.map(t=>Object.assign({},t,{pick:()=>{if(t.alvo)set({treeSel:t.alvo})}}));
     const memTabs=me.memTabs.map(t=>Object.assign({},t,{go:()=>set({memTab:t.aba==='grafo'?'graph':'page'})}));
     const versions=me.versions;
     // O grafo chega descrito (nós com posição e arestas como pares) e é

@@ -26,6 +26,25 @@ logger = logging.getLogger(__name__)
 #: Eventos em fila por assinante antes de começar a descartar.
 DEFAULT_MAX_QUEUE = 512
 
+#: Vocabulário fechado de ``type``, na ordem do CHECK da coluna ``events.type``.
+#:
+#: Existe para a rota do feed poder recusar um tipo escrito errado em vez de
+#: devolver lista vazia: filtro inválido que responde 200 com nada se lê na tela
+#: como "não aconteceu nada", que é a mentira mais cara que este painel pode
+#: contar. ``test_feed_de_eventos`` prende esta lista ao CHECK do esquema.
+TYPES: tuple[str, ...] = (
+    "prompt",
+    "tool_call",
+    "tool_result",
+    "message",
+    "skill",
+    "memory",
+    "cron",
+    "alert",
+    "session_start",
+    "session_end",
+)
+
 
 def _now() -> str:
     """Instante atual em ISO-8601 UTC.

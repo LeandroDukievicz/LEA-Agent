@@ -338,12 +338,23 @@ _CHANNEL_INBOX: tuple[str, ...] = (
     "CREATE INDEX idx_channel_inbox_session ON channel_inbox(session_id)",
 )
 
+_EVENT_TYPE_INDEX: tuple[str, ...] = (
+    # O feed de atividade filtra por tipo, e `type` não entrava em índice
+    # nenhum: `WHERE type IN (...) ORDER BY at DESC LIMIT 14` saía como
+    # `SCAN e` + `USE TEMP B-TREE FOR ORDER BY` -- varredura da tabela inteira
+    # e ordenação de tudo para devolver catorze linhas. Com `at DESC` na
+    # segunda coluna o índice serve também à ordem do feed, que é sempre do
+    # mais recente para o mais antigo.
+    "CREATE INDEX idx_events_type_at ON events(type, at DESC)",
+)
+
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _INITIAL,
     _CLI_AGENT_BACKENDS,
     _AGENT_APPROVALS,
     _SKILL_PROPOSALS,
     _CHANNEL_INBOX,
+    _EVENT_TYPE_INDEX,
 )
 
 #: Versão alvo do esquema.
