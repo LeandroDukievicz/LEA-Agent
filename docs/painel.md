@@ -197,18 +197,44 @@ a borda real.
 
 ## Dois defeitos pré-existentes que esta ligação revelou
 
-Não são do painel, e não foram consertados — ficam registrados porque custaram
-horas de diagnóstico e vão custar de novo:
+Ficam registrados porque custaram horas de diagnóstico. O primeiro continua
+aberto; o segundo foi diagnosticado e consertado na Fase 7, e **a causa que
+estava escrita aqui era a errada**.
 
 - **`lea/db/session.py:connect()` vaza a conexão quando a migração falha.**
-  `aiosqlite.Connection` é uma `Thread` **não-daemon**, e `migrate(conn)` roda
-  depois do `connect` sem `try/finally`. Migração que levanta deixa a thread
-  viva e o processo **não termina**. Foi isto que fez `uv run pytest` parar de
-  fechar: a suíte não falhava, pendurava — e um pytest que não termina parece
-  um teste lento, não um defeito.
-- **O daemon não sai com SIGTERM.** A porta fecha na hora e o processo fica;
-  precisou de SIGKILL nas três vezes. Algo no desligamento do `lifespan` não é
-  cancelado.
+  (Aberto.) `aiosqlite.Connection` é uma `Thread` **não-daemon**, e
+  `migrate(conn)` roda depois do `connect` sem `try/finally`. Migração que
+  levanta deixa a thread viva e o processo **não termina**. Foi isto que fez
+  `uv run pytest` parar de fechar: a suíte não falhava, pendurava — e um pytest
+  que não termina parece um teste lento, não um defeito.
+- **~~O daemon não sai com SIGTERM.~~** (Consertado.) Estava escrito aqui que
+  "algo no desligamento do `lifespan` não é cancelado". Não era. Os quatro
+  `shutdown()` do `lifespan` cancelam as suas tasks corretamente.
+
+  A causa real estava no `/ws`: o handler só **escrevia** na conexão
+  (`async for event in subscription`) e nunca **lia** dela. O desligamento do
+  uvicorn chega ao app como um quadro de fechamento, ou seja, pela leitura —
+  então o uvicorn fechava a porta de escuta na hora e ficava esperando para
+  sempre uma conexão que ninguém ia terminar. Daí o sintoma exato: porta fecha,
+  processo fica.
+
+  Como foi isolado, depois de três conclusões erradas: medindo os dois lados.
+  Com uma aba do painel aberta o daemon **nunca** saía; sem nenhuma, saía em 2s.
+  A pilha (via `faulthandler.register(SIGUSR1)`, porque `ptrace_scope=1` impede
+  o `py-spy` em processo que não é descendente) mostrou a thread principal ainda
+  dentro de `uvicorn/server.py:run`, com o loop girando — não no fim do
+  interpretador, que é onde uma thread não-daemon prenderia.
+
+  **Aviso para o próximo diagnóstico:** nas três primeiras tentativas eu matei o
+  PID errado. `pgrep -f "lea daemon"` casa também o wrapper (`uv run`, `setsid
+  env`), e matar o wrapper faz o daemon de verdade continuar servindo — o que
+  parecia "saiu limpo em 1s". Use
+  `ss -tlnp | grep <porta>` para achar quem realmente escuta.
+
+  Guardado por `tests/acceptance/test_fase7_instalador.py`, que sobe um daemon
+  de verdade, abre um WebSocket de verdade e manda um sinal de verdade. Nenhum
+  teste de unidade alcança isso: a suíte inteira passava verde com o defeito
+  presente.
 
 E uma diferença intencional, para não parecer defeito: `GET /api/events` devolve
 ordem **decrescente** (feed, mais recente em cima) e `GET /api/sessions/{id}/events`

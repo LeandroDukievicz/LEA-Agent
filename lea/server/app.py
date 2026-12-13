@@ -18,6 +18,7 @@ Para o LEA isso resolve três coisas de uma vez:
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -415,9 +416,43 @@ async def websocket_events(websocket: WebSocket) -> None:
 
     await websocket.accept()
     subscription = websocket.app.state.bus.subscribe()
-    try:
+
+    async def bombear() -> None:
         async for event in subscription:
             await websocket.send_json(event.as_dict())
+
+    async def escutar() -> None:
+        """Lê do socket, ainda que o cliente nunca mande nada.
+
+        Esta metade não existia, e a falta dela prendia o daemon inteiro. Quem
+        só escreve descobre que o cliente foi embora no próximo `send_json` --
+        e, num painel parado, o próximo evento pode levar horas. Pior: o
+        desligamento do uvicorn chega até aqui como um quadro de fechamento,
+        ou seja, **pela leitura**. Sem ninguém lendo, o uvicorn fechava a porta
+        de escuta na hora e depois esperava para sempre esta conexão terminar.
+
+        O sintoma era exatamente o que estava escrito em docs/painel.md como
+        "o daemon não sai com SIGTERM": porta fecha na hora, processo fica.
+        Medido: com uma aba do painel aberta, nunca saía; sem nenhuma, saía em
+        2s. O defeito não era do desligamento -- era deste `async for` sozinho.
+        """
+        while True:
+            mensagem = await websocket.receive()
+            if mensagem.get("type") == "websocket.disconnect":
+                return
+
+    tarefas = [asyncio.create_task(bombear()), asyncio.create_task(escutar())]
+    try:
+        encerradas, pendentes = await asyncio.wait(
+            tarefas, return_when=asyncio.FIRST_COMPLETED
+        )
+        for tarefa in pendentes:
+            tarefa.cancel()
+        await asyncio.gather(*pendentes, return_exceptions=True)
+        for tarefa in encerradas:
+            erro = tarefa.exception()
+            if erro is not None:
+                raise erro
     except WebSocketDisconnect:
         pass
     except Exception:
