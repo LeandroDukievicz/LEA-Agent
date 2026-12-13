@@ -37,9 +37,12 @@ homelab e trocar a camada visual sem mexer no produto.
 | ✅ Fase 4 | handoffs: geração no `SessionEnd`, claim, injeção no contexto |
 | ✅ Fase 5 | lea-agent, skills, cron e **aprovação humana nos backends de CLI** (hook `PreToolUse`) |
 | ✅ Fase 6 | bots Telegram e Discord com allowlist e rotas por projeto |
-| 🟡 Fase 7 | custo estimado da Anthropic API; wheel já leva a interface, instalador do SO pendente |
+| 🟡 Fase 7 | custo estimado da Anthropic API; painel ligado ao daemon; wheel já leva a interface, instalador do SO pendente |
 
-A camada de interface ainda não foi escolhida — ver [Interface & Telas do Projeto](#interface--telas-do-projeto).
+A interface deixou de ser protótipo: as telas leem o daemon por uma loja de
+dados própria, e o que o daemon não sabe aparece como traço em vez de número
+inventado — ver [Interface & Telas do Projeto](#interface--telas-do-projeto) e
+[docs/painel.md](docs/painel.md).
 
 ## Rodar
 
@@ -50,7 +53,7 @@ uv sync --extra dev
 uv run lea doctor      # confere instalação, permissões e banco
 uv run lea daemon      # sobe o núcleo em 127.0.0.1:7420
 uv run lea dashboard   # abre a interface, já ligada ao daemon
-uv run pytest          # 291 testes (unidade + aceite)
+uv run pytest          # unidade + aceite, incluindo os mapeadores de tela em node
 ```
 
 Abra a interface por `lea dashboard`, e não digitando `/app/` no navegador: o
@@ -586,9 +589,13 @@ pelos testes.
 A interface do LEA é um centro de comando desktop com estética cyberpunk/terminal dark, combinando supervisão operacional em tempo real, navegação em grafos de conhecimento e terminal interativo. O **avatar em relevo WebGL (Three.js)**, com sincronia labial e onda de áudio reativa, roda numa janela separada (`lea avatar`).
 
 ```
-wireframe.html     protótipo, página única autocontida
-app/               o mesmo protótipo desempacotado em arquivos
-docs/screenshots/  capturas de tela em alta resolução
+app/index.html        o painel: template <x-dc> + o componente que o alimenta
+app/assets/lea-dados.js    a loja: fala com o daemon, normaliza, assina o /ws
+app/assets/paineis/*.js    um mapeador por tela: estado -> variáveis do template
+app/assets/lea-ui.js       paleta, crachás de harness e formatadores
+app/assets/lea-eventos.js  leitura do payload de evento, que duas telas usam
+docs/painel.md             o contrato entre as três camadas
+docs/screenshots/          capturas de tela em alta resolução
 ```
 
 Para rodar a interface localmente:
@@ -602,6 +609,43 @@ lea dashboard --url      # só imprime o endereço
 Servir o diretório com `python3 -m http.server` **não** funciona: outra origem,
 sem token, e a API fora de alcance. Tem de ser servido pelo próprio daemon, que
 é o que `lea dashboard` faz.
+
+### A invariante do painel
+
+> **O painel não inventa dado.** Fatia sem resposta do daemon mostra o estado
+> dela (`carregando`, `vazio`, `erro`) — nunca um valor plausível.
+
+Isto não é zelo: é correção de rumo. Por muito tempo este painel foi um
+protótipo que chamava **um** endereço do daemon (`POST /api/agent/runs`) e tinha
+o resto escrito na própria página — cinco projetos de mentira, feed sorteado de
+uma lista fixa, `v0.8.2` no canto com a versão real em `0.1.0`, um relógio
+contando a partir de `new Date(2026,9,27,14,3,2)` e um "uptime 12d 04h" à mão.
+Como a página renderizava inteira, parecia funcionar.
+
+Um número errado na tela de custos é pior que um traço: o traço você questiona,
+o número você usa para decidir. Por isso cada lista tem um slot de aviso, e cada
+mapeador precisa renderizar os quatro estados de fatia — há teste exigindo que
+erro **não** apareça como `R$ 0,00`, e que "carregando" seja distinguível de
+"vazio", porque seção vazia sem explicação é indistinguível de seção quebrada.
+
+**Consequência honesta:** num LEA recém-instalado o painel fica quase todo em
+traço — porque o banco está quase vazio. É o que ele deve mostrar.
+
+### O que o daemon ainda não sabe
+
+Levantado contra o banco, e não contra o que seria razoável existir. Cada um
+aparece como traço na tela, com teste proibindo que volte a sair preenchido:
+
+| o que o protótipo mostrava | por que não existe |
+|---|---|
+| uso de contexto por sessão (`61%`) | `sessions` tem `tokens_in`/`tokens_out` e nada sobre a janela do modelo |
+| sha do último commit do projeto | nenhuma tabela guarda; derivar chamando git seria outra coisa |
+| páginas de memória por projeto | `GET /api/tree` é global |
+| chamadas de ferramenta por sessão | não contadas |
+| taxa de sucesso de skill | `skill_runs.success` existe no banco e nenhuma rota o expõe |
+| histórico de versões de skill | `skill_versions` existe e nenhuma rota o expõe |
+| latência e mensagens por canal | `channel_inbox` não tem rota |
+| log de execução de cron | `cron_runs` só chega por rota de detalhe, ainda sem fatia |
 
 ---
 

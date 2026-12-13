@@ -6,6 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="assets/lea-presence.js" defer></script>
 <script src="assets/lea-ui.js"></script>
+<script src="assets/lea-eventos.js"></script>
+<script src="assets/lea-dados.js"></script>
+<script src="assets/paineis/overview.js"></script>
 <script src="assets/dc-runtime.js"></script>
 </head>
 <body>
@@ -466,7 +469,7 @@ html,.lea-scroll{scrollbar-gutter:stable}
   <div style="padding:22px 20px 18px;border-bottom:1px solid #475c70;display:flex;flex-direction:column;gap:6px">
     <div style="display:flex;align-items:baseline;gap:10px">
       <span style="font:700 34px/1 'Rajdhani',sans-serif;letter-spacing:.18em;color:#00f0ff;text-shadow:0 0 14px rgba(0,240,255,.55)">LEA</span>
-      <span style="font:500 10px/1 'JetBrains Mono',monospace;color:#ff2bd6">v0.8.2</span>
+      <span style="font:500 10px/1 'JetBrains Mono',monospace;color:#ff2bd6">{{ versao }}</span>
     </div>
     <span style="font:400 10px/1.4 'JetBrains Mono',monospace;color:#7e8c9b">memória persistente<br>para agentes · self-hosted</span>
   </div>
@@ -522,7 +525,7 @@ html,.lea-scroll{scrollbar-gutter:stable}
       </div>
       <div class="lea-head-time" style="display:flex;flex-direction:column;align-items:flex-end;gap:3px">
         <span style="font:500 15px/1 'JetBrains Mono',monospace;color:#00f0ff;text-shadow:0 0 8px rgba(0,240,255,.5)">{{ clock }}</span>
-        <span style="font:400 10px/1 'JetBrains Mono',monospace;color:#7e8c9b">ter 27 out 2026 · BRT</span>
+        <span style="font:400 10px/1 'JetBrains Mono',monospace;color:#7e8c9b">{{ dataHoje }}</span>
       </div>
     </div>
   </header>
@@ -546,7 +549,7 @@ html,.lea-scroll{scrollbar-gutter:stable}
   </div>
 
   <section class="lea-agents" style="background:#000;border:1px solid #475c70;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);padding:14px 16px">
-    <div style="display:flex;justify-content:space-between;font:500 11px/1 'JetBrains Mono',monospace;letter-spacing:.06em;color:#00f0ff;margin-bottom:12px"><span>┌─ AGENTES CONECTADOS ─┐</span><span style="color:#7e8c9b">refresh 1s · 6 harnesses</span></div>
+    <div style="display:flex;justify-content:space-between;font:500 11px/1 'JetBrains Mono',monospace;letter-spacing:.06em;color:#00f0ff;margin-bottom:12px"><span>┌─ AGENTES CONECTADOS ─┐</span><span style="color:#7e8c9b">{{ harnessCount }}</span></div>
     <div class="lea-agents-row" style="padding:0 0 8px;border-bottom:1px solid #475c70;font:500 10px/1 'JetBrains Mono',monospace;color:#677b8e;letter-spacing:.08em">
       <span></span><span>AGENTE</span><span>STATUS</span><span>SESSÃO</span><span>PROJETO</span><span>CONTEXTO</span><span style="text-align:right">TOKENS</span>
     </div>
@@ -561,6 +564,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
         <span style="text-align:right;color:#d7e3ee">{{ a.tokens }}</span>
       </div>
     </sc-for>
+    <sc-if value="{{ agentsAviso.vazio }}">
+      <div style="padding:10px 0;font:400 11px/1.4 'JetBrains Mono',monospace;color:{{ agentsAviso.cor }}">{{ agentsAviso.texto }}</div>
+    </sc-if>
   </section>
 
   <section class="lea-activity" style="background:#000;border:1px solid #475c70;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);padding:14px 16px;display:flex;flex-direction:column">
@@ -574,8 +580,11 @@ html,.lea-scroll{scrollbar-gutter:stable}
           <span style="color:#c4d0dc;word-break:break-word">{{ f.text }}</span>
         </div>
       </sc-for>
+    <sc-if value="{{ feedAviso.vazio }}">
+      <div style="padding:10px 0;font:400 11px/1.4 'JetBrains Mono',monospace;color:{{ feedAviso.cor }}">{{ feedAviso.texto }}</div>
+    </sc-if>
     </div>
-    <div style="margin-top:10px;padding-top:10px;border-top:1px solid #475c70;font:400 11px/1 'JetBrains Mono',monospace;color:#7e8c9b;display:flex;gap:6px"><span style="color:#39ff88">lea@homelab</span><span>:~$ tail -f activity.log</span>{{ cursor }}</div>
+    <div style="margin-top:10px;padding-top:10px;border-top:1px solid #475c70;font:400 11px/1 'JetBrains Mono',monospace;color:#7e8c9b;display:flex;gap:6px"><span style="color:#39ff88">{{ hostLabel }}</span><span>:~$ tail -f activity.log</span>{{ cursor }}</div>
   </section>
 
   <section class="lea-tokens" style="background:#000;border:1px solid #475c70;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);padding:14px 16px;display:flex;flex-direction:column;gap:14px">
@@ -592,7 +601,10 @@ html,.lea-scroll{scrollbar-gutter:stable}
           <span style="text-align:right;color:#d7e3ee">{{ c.value }}</span>
         </div>
       </sc-for>
-      <div style="display:flex;justify-content:space-between;margin-top:4px;font:400 11px/1 'JetBrains Mono',monospace;color:#7e8c9b"><span>orçamento diário</span><span><span style="color:#e6edf3">R$ 18,42</span> / R$ 40,00</span></div>
+    <sc-if value="{{ costsAviso.vazio }}">
+      <div style="padding:10px 0;font:400 11px/1.4 'JetBrains Mono',monospace;color:{{ costsAviso.cor }}">{{ costsAviso.texto }}</div>
+    </sc-if>
+      <div style="display:flex;justify-content:space-between;margin-top:4px;font:400 11px/1 'JetBrains Mono',monospace;color:#7e8c9b"><span>orçamento diário</span><span><span style="color:#e6edf3">{{ orcamentoUsado }}</span> / {{ orcamentoTotal }}</span></div>
     </div>
   </section>
 
@@ -605,6 +617,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
         <span style="font:500 9.5px/1 'JetBrains Mono',monospace;padding:3px 6px;border:1px solid {{ c.chColor }};color:{{ c.chColor }}">{{ c.channel }}</span>
       </div>
     </sc-for>
+    <sc-if value="{{ cronAviso.vazio }}">
+      <div style="padding:10px 0;font:400 11px/1.4 'JetBrains Mono',monospace;color:{{ cronAviso.cor }}">{{ cronAviso.texto }}</div>
+    </sc-if>
   </section>
 </div>
 </sc-if>
@@ -623,6 +638,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
           <sc-for list="{{ p.badges }}" as="b" hint-placeholder-count="1">
             <span style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:16px;font:700 9.5px/1 'JetBrains Mono',monospace;color:{{ b.hColor }};background:{{ b.hBg }};border:1px solid {{ b.hBorder }}">{{ b.hCode }}</span>
           </sc-for>
+    <sc-if value="{{ projetosAviso.vazio }}">
+      <div style="padding:12px 0;font:400 11px/1.5 'JetBrains Mono',monospace;color:{{ projetosAviso.cor }}">{{ projetosAviso.texto }}</div>
+    </sc-if>
         </div>
         <span style="font:400 10.5px/1 'JetBrains Mono',monospace;color:#7e8c9b">{{ p.path }} · {{ p.branch }}</span>
         <div style="display:flex;gap:12px;font:400 10.5px/1 'JetBrains Mono',monospace">
@@ -668,6 +686,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
           </div>
         </div>
       </sc-for>
+    <sc-if value="{{ runningAviso.vazio }}">
+      <div style="padding:12px 0;font:400 11px/1.5 'JetBrains Mono',monospace;color:{{ runningAviso.cor }}">{{ runningAviso.texto }}</div>
+    </sc-if>
     </section>
 
   </div>
@@ -804,6 +825,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
         </div>
       </div>
     </sc-for>
+    <sc-if value="{{ sessionsAviso.vazio }}">
+      <div style="padding:12px 0;font:400 11px/1.5 'JetBrains Mono',monospace;color:{{ sessionsAviso.cor }}">{{ sessionsAviso.texto }}</div>
+    </sc-if>
   </section>
 
   <div class="lea-scroll" style="display:flex;flex-direction:column;gap:14px">
@@ -831,6 +855,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
           <sc-for list="{{ h.open }}" as="o" hint-placeholder-count="2">
             <span style="font:400 11.5px/1.55 'JetBrains Mono',monospace;color:#c4d0dc">[ ] {{ o }}</span>
           </sc-for>
+    <sc-if value="{{ handoffsAviso.vazio }}">
+      <div style="padding:12px 0;font:400 11px/1.5 'JetBrains Mono',monospace;color:{{ handoffsAviso.cor }}">{{ handoffsAviso.texto }}</div>
+    </sc-if>
         </div>
         <div style="display:flex;align-items:center;gap:10px;padding-top:12px;border-top:1px solid #475c70">
           <span style="font:400 10.5px/1 'JetBrains Mono',monospace;color:#7e8c9b">{{ h.pages }}</span>
@@ -888,6 +915,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
               <span style="color:{{ hi.color }}">v{{ hi.v }}</span><span style="color:#c4d0dc">{{ hi.msg }}</span><span style="color:#677b8e">{{ hi.when }}</span>
             </div>
           </sc-for>
+    <sc-if value="{{ skillsAviso.vazio }}">
+      <div style="padding:12px 0;font:400 11px/1.5 'JetBrains Mono',monospace;color:{{ skillsAviso.cor }}">{{ skillsAviso.texto }}</div>
+    </sc-if>
         </div>
       </article>
     </sc-for>
@@ -919,6 +949,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
         <span style="display:flex;align-items:center;gap:8px"><span style="font:700 9.5px/1 'JetBrains Mono',monospace;padding:3px 6px;color:#0a0a0f;background:{{ c.sColor }}">{{ c.sLabel }}</span><span style="color:#8a99ab;font-size:10.5px">{{ c.last }}</span></span>
       </div>
     </sc-for>
+    <sc-if value="{{ cronsAviso.vazio }}">
+      <div style="padding:12px 0;font:400 11px/1.5 'JetBrains Mono',monospace;color:{{ cronsAviso.cor }}">{{ cronsAviso.texto }}</div>
+    </sc-if>
   </section>
 
   <section style="background:#000;border:1px solid #475c70;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);padding:14px 18px;display:flex;flex-direction:column;gap:4px">
@@ -1057,12 +1090,15 @@ html,.lea-scroll{scrollbar-gutter:stable}
         <sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="7">
           <span style="color:{{ c.color }};font-size:13px;text-shadow:{{ c.ts }}">{{ c.g }}<span style="font-size:10px;margin-left:6px;color:#7e8c9b">{{ c.note }}</span></span>
         </sc-for>
+    <sc-if value="{{ matrixAviso.vazio }}">
+      <div style="padding:12px 0;font:400 11px/1.5 'JetBrains Mono',monospace;color:{{ matrixAviso.cor }}">{{ matrixAviso.texto }}</div>
+    </sc-if>
         <span style="color:#8a99ab;font-size:10.5px">{{ r.last }}</span>
       </div>
     </sc-for>
   </section>
 
-  <div style="display:flex;justify-content:space-between;align-items:baseline;font:500 11px/1 'JetBrains Mono',monospace;letter-spacing:.06em;color:#ff2bd6;margin-top:6px"><span>┌─ GATEWAY DE MENSAGENS ─┐</span><span style="color:#7e8c9b">lea-gateway v0.8.2 · :7420 · uptime 12d 04h</span></div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline;font:500 11px/1 'JetBrains Mono',monospace;letter-spacing:.06em;color:#ff2bd6;margin-top:6px"><span>┌─ GATEWAY DE MENSAGENS ─┐</span><span style="color:#7e8c9b">{{ gatewayInfo }}</span></div>
   <div class="lea-platforms">
     <sc-for list="{{ platforms }}" as="p" hint-placeholder-count="4">
       <article style="background:#000;border:1px solid {{ p.border }};clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);padding:16px;display:flex;flex-direction:column;gap:12px">
@@ -1080,6 +1116,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
         <button class="lea-push" style="cursor:pointer;background:transparent;color:{{ p.btnColor }};border:1px solid {{ p.btnColor }};font:700 12px/1 'Rajdhani',sans-serif;letter-spacing:.14em;padding:8px 12px">{{ p.btn }}</button>
       </article>
     </sc-for>
+    <sc-if value="{{ platformsAviso.vazio }}">
+      <div style="padding:12px 0;font:400 11px/1.5 'JetBrains Mono',monospace;color:{{ platformsAviso.cor }}">{{ platformsAviso.texto }}</div>
+    </sc-if>
   </div>
 </div>
 </sc-if>
@@ -1189,12 +1228,12 @@ html,.lea-scroll{scrollbar-gutter:stable}
   </div>
 </sc-if>
 <footer class="lea-footer" style="position:fixed;left:0;right:0;bottom:0;height:28px;z-index:30;display:flex;align-items:center;gap:18px;padding:0 16px;box-sizing:border-box;background:#000;border-top:1px solid #475c70;font:400 10.5px/1 'JetBrains Mono',monospace;color:#7e8c9b">
-  <span style="display:flex;align-items:center;gap:6px;color:#39ff88"><span style="width:6px;height:6px;background:#39ff88;box-shadow:0 0 6px #39ff88"></span>gateway pronto :7420</span>
+  <span style="display:flex;align-items:center;gap:6px;color:{{ gatewayCor }}"><span style="width:6px;height:6px;background:{{ gatewayCor }};box-shadow:0 0 6px {{ gatewayCor }}"></span>{{ gatewayRodape }}</span>
   <span sc-camel-on-click="{{ goProjetos }}" style="cursor:pointer;color:#00f0ff">◌ {{ runningCount }} agentes rodando</span>
-  <span sc-camel-on-click="{{ goAutomacoes }}" style="cursor:pointer">◷ cron 14:30 · certificados TLS</span>
-  <span>wiki <span style="color:#ff2bd6">main@a3f9c12</span></span>
-  <span>cpu <span style="color:#00f0ff">▮▮▮▯▯▯▯▯</span> 27%</span>
-  <span>mem <span style="color:#00f0ff">▮▮▮▮▯▯▯▯</span> 4.1G</span>
+  <span sc-camel-on-click="{{ goAutomacoes }}" style="cursor:pointer">◷ {{ cronRodape }}</span>
+  <span>wiki <span style="color:#ff2bd6">{{ wikiRodape }}</span></span>
+  <span>cpu <span style="color:#00f0ff">{{ cpuBar }}</span> {{ cpuPct }}</span>
+  <span>mem <span style="color:#00f0ff">{{ memBar }}</span> {{ memUso }}</span>
   <span style="margin-left:auto;display:flex;gap:16px">
     <span style="color:{{ th.sColor }}">◌ {{ th.sLabel }} {{ th.up }}</span>
     <span>{{ th.tokens }} tok</span>
@@ -1234,16 +1273,6 @@ const PROJ0=[
     mem:[['pessoal/financas-2026','0.61','1.0k'],['_global/preferencias-rafa','0.95','0.6k']]}
 ];
 const hex=()=>Math.floor(Math.random()*0xffff).toString(16).padStart(4,'0');
-const FEED_POOL=[
-  ['CC','TOOL','Read src/memory/tiers.ts (212 linhas)'],
-  ['CX','TOOL','Bash `pnpm vitest webhook` → 14 passed'],
-  ['LE','MEM','página "cliente-acme/webhooks" acessada (força 0.64 → 0.79)'],
-  ['CR','PROMPT','"deixa o botão de orçamento com loading state"'],
-  ['LE','CRON','monitorar-certificados executada em 1.8s'],
-  ['CC','TOOL','Grep "halfLife" → 6 ocorrências em 3 arquivos'],
-  ['LE','MSG','Discord #lea: resumo das PRs enviado'],
-  ['CX','TOOL','Edit api/webhooks/pagamento.ts (+18 −4)']
-];
 const pad=n=>String(n).padStart(2,'0');
 const ts=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 const SLASH=[
@@ -1254,82 +1283,77 @@ const MODELS=[['claude-sonnet-4.5','200k · R$ 0,018/1k'],['gpt-5','272k · R$ 0
 
 class Component extends DCLogic {
   state={
-    screen:this.props.startScreen||'overview', now:new Date(2026,9,27,14,3,2), memTab:'page', treeSel:'decaimento',
+    screen:this.props.startScreen||'overview', now:new Date(), memTab:'page', treeSel:'decaimento',
     sessFilter:'ALL', skillFilter:'Todas', claimed:{}, cronSel:2, modelOpen:false, model:'claude-sonnet-4.5',
     input:'/', expanded:{t2:true}, extraMsgs:[], liveFeed:[], feedN:0,
     projects:PROJ0, projSel:'lea-core', lAgent:'CC', lMode:'interativo', lBranch:'feat/', lTask:'', lWorktree:true, lMemOff:{}, boot:null,
-    modal:false, npPath:'', npName:'', thread:'s-c4d2', pins:{'s-c4d2':true}, launcher:false, lProj:'lea-core'
+    modal:false, npPath:'', npName:'', thread:'s-c4d2', pins:{'s-c4d2':true}, launcher:false, lProj:'lea-core',
+    dadosTick:0
   };
   componentDidMount(){
+    // O relógio é o relógio. Antes contava a partir de uma data fixa escrita
+    // no código, então a tela dizia "ter 27 out 2026" para sempre.
     this.t=setInterval(()=>{
-      const now=new Date(this.state.now.getTime()+1000);
-      const upd={now};
+      const upd={now:new Date()};
       const b=this.state.boot;
-      if(b&&b.step<b.lines.length){
-        upd.boot={...b,step:b.step+1};
-        if(b.step+1===b.lines.length){
-          upd.projects=this.state.projects.map(p=>p.id!==b.proj?p:{...p,running:p.running.map(r=>r.id===b.sid?{...r,status:'ATIVA'}:r)});
-        }
-      }
-      if((this.props.liveFeed??true) && now.getSeconds()%4===0){
-        const p=FEED_POOL[this.state.feedN%FEED_POOL.length];
-        upd.liveFeed=[{k:p[0],type:p[1],text:p[2],ts:ts(now),fresh:true},...this.state.liveFeed].slice(0,6);
-        upd.feedN=this.state.feedN+1;
-      }
+      if(b&&b.step<b.lines.length) upd.boot={...b,step:b.step+1};
       this.setState(upd);
     },1000);
+    // Os dados vêm do daemon, pela loja em assets/lea-dados.js. Cada resposta
+    // dela é um aviso de que mudou; o renderVals lê LeaDados.estado direto.
+    if(window.LeaDados){
+      this.cancelar=window.LeaDados.assinar(()=>this.setState({dadosTick:(this.state.dadosTick||0)+1}));
+      window.LeaDados.iniciar();
+    }
   }
-  componentWillUnmount(){clearInterval(this.t)}
+  componentWillUnmount(){clearInterval(this.t);if(this.cancelar)this.cancelar()}
   renderVals(){
     const s=this.state, set=o=>this.setState(o);
+    const UI=window.LeaUI;
+    // Estado legível desde o primeiro render, mesmo antes de qualquer resposta:
+    // é a fatia que diz 'carregando', não um objeto vazio que viraria zero.
+    const dados=(window.LeaDados&&window.LeaDados.estado)||{};
+    const conexao=UI.dados(dados.conexao,null), sistema=UI.dados(dados.sistema,null);
+    const servidor=UI.dados(dados.servidor,null), contadores=UI.dados(dados.contadores,null);
+    const porta=servidor&&servidor.port?servidor.port:7420;
+    const versao=conexao&&conexao.versao?'v'+conexao.versao:'—';
+    const ligado=!!(conexao&&conexao.ligado);
+    const gatewayCor=ligado?C.grn:(UI.dados(dados.conexao,null)===null?C.yel:C.off);
+    const gatewayRodape=(ligado?'gateway pronto :':'gateway fora do ar :')+porta;
+    const gatewayInfo='lea-gateway '+versao+' · :'+porta+(ligado?'':' · fora do ar');
+    const dataHoje=s.now.toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short',year:'numeric'})
+      +' · '+(Intl.DateTimeFormat().resolvedOptions().timeZone||'local');
+    const cpuPct=sistema?UI.pct(sistema.cpu_percent):'—';
+    const cpuBar=sistema?bar(Number(sistema.cpu_percent||0)/100,8):'▯▯▯▯▯▯▯▯';
+    const memBar=sistema?bar(Number(sistema.memory_percent||0)/100,8):'▯▯▯▯▯▯▯▯';
+    const memUso=sistema?(Number(sistema.memory_used_gb).toFixed(1).replace('.',',')+'G'):'—';
+    // A wiki não expõe o sha do commit: traço, e não um sha plausível.
+    const wikiRodape=contadores?(contadores.pages+' pág.'):'—';
     const openL=(proj,agent,mode)=>{const p=s.projects.find(q=>q.id===proj)||s.projects[0];const ho=mode==='handoff';
       set({launcher:true,lProj:p.id,lAgent:agent||s.lAgent,lMode:ho?'handoff':'interativo',lTask:ho?`Continuar ${p.handoff}: ${p.handoffTitle}. Ler onde parou e resolver os itens em aberto.`:'',lBranch:ho?'handoff/'+p.handoff:'feat/'})};
     const cur=SCREENS.find(x=>x.id===s.screen)||SCREENS[0];
     const cursor=React.createElement('span',{style:{display:'inline-block',width:'0.6em',height:'1.1em',background:C.cyan,marginLeft:4,verticalAlign:'text-bottom',animation:'leaBlink 1s steps(1) infinite',boxShadow:'0 0 6px '+C.cyan}});
-    const pending=3-Object.keys(s.claimed).length;
+    const se=window.LeaPaineis.sessoes(dados,UI,{agora:s.now,filtro:s.sessFilter,reivindicados:s.claimed});
+    // Antes: `3-reivindicados`, partindo de um 3 escrito no código.
+    // O mapeador de Histórico já conta os pendentes da fatia de handoffs, e é
+    // dele que o crachá tem que sair -- dois números na mesma tela discordando
+    // é pior que um número só.
+    const pending=typeof se.pendingCount==='number'?se.pendingCount:0;
     const nav=SCREENS.map(x=>{const a=x.id===s.screen;return {...x,go:()=>set({screen:x.id}),color:a?C.cyan:'#8a99ab',bg:a?'rgba(0,240,255,.07)':'transparent',bc:a?C.cyan:'transparent',ts:a?'0 0 10px rgba(0,240,255,.6)':'none',
       hasBadge:(x.id==='sessoes'&&pending>0)||x.id==='automacoes',badge:x.id==='sessoes'?pending:'!',badgeColor:x.id==='sessoes'?C.mag:C.yel}});
     const navGroups=['OPERAR','CONHECIMENTO','SISTEMA'].map(g=>({label:g,items:nav.filter(n=>n.g===g)}));
 
-    const stats=[
-      {label:'AGENTES ONLINE',id:'0x01',value:'4/6',unit:'harnesses',color:C.grn,glow:'rgba(57,255,136,.4)',bar:'▮▮▮▮▯▯',sub:'1 ocioso · 1 offline'},
-      {label:'PÁGINAS DE MEMÓRIA',id:'0x02',value:'1.284',unit:'páginas',color:C.cyan,glow:'rgba(0,240,255,.45)',bar:'+37 hoje',sub:'312 hot · 604 warm'},
-      {label:'HANDOFFS PENDENTES',id:'0x03',value:String(pending),unit:'aguardando',color:C.mag,glow:'rgba(255,43,214,.45)',bar:bar(pending/3,6),sub:'mais antigo há 2h43'},
-      {label:'CUSTO HOJE',id:'0x04',value:'R$ 18,42',unit:'',color:C.wht,glow:'rgba(230,237,243,.2)',bar:bar(.46),sub:'2,41M tokens'}
-    ];
-    stats.forEach((x,i)=>x.go=()=>set({screen:['projetos','memoria','sessoes','canais'][i]}));
-    const agents=[
-      {...h('CC'),...st('ONLINE'),name:'claude-code',host:'thinkpad-rafa',session:'s-7f3a',project:'lea-core',ctx:bar(.61)+' 61%',tokens:'842k'},
-      {...h('CX'),...st('ONLINE'),name:'codex',host:'devbox-01',session:'s-2c91',project:'cliente-acme',ctx:bar(.38)+' 38%',tokens:'512k'},
-      {...h('CR'),...st('ONLINE'),name:'cursor',host:'macbook-air',session:'s-b04e',project:'site-portfolio',ctx:bar(.22)+' 22%',tokens:'221k'},
-      {...h('LE'),...st('ONLINE'),name:'lea-agent',host:'homelab-01 · autônomo',session:'s-c4d2',project:'infra-homelab',ctx:bar(.19)+' 19%',tokens:'396k'},
-      {...h('GM'),...st('OCIOSO'),name:'gemini-cli',host:'devbox-01',session:'—',project:'—',ctx:'▯▯▯▯▯▯▯▯▯▯  —',tokens:'184k'},
-      {...h('AD'),...st('OFFLINE'),name:'aider',host:'rpi-garagem',session:'—',project:'—',ctx:'▯▯▯▯▯▯▯▯▯▯  —',tokens:'0'}
-    ];
-    agents.forEach(a=>{a.cursor=a.session==='—'?'default':'pointer';a.open=()=>{if(a.session!=='—')set({screen:'console',thread:a.session,extraMsgs:[]})}});
-    const baseFeed=[
-      ['14:02:51','CC','TOOL','Edit src/memory/decay.ts (+24 −6)'],
-      ['14:02:44','CC','TOOL','Bash `pnpm test memory` → 38 passed'],
-      ['14:02:12','LE','SKILL','skill "resumir-prs" evoluiu v1.3 → v1.4'],
-      ['14:01:58','CX','PROMPT','"ajusta o webhook de pagamento pra aceitar retry"'],
-      ['14:01:30','CR','SESSÃO','s-a91d encerrada · handoff hf-0x3e7a criado'],
-      ['14:00:47','LE','MEM','página "infra-homelab/backup-restic" atualizada'],
-      ['13:59:10','GM','SESSÃO','s-88f0 encerrada · handoff hf-0x3e61 criado'],
-      ['13:58:22','LE','MSG','Telegram @rafa: "lembra de renovar o domínio"'],
-      ['13:57:40','LE','ALERTA','cert vault.homelab.lan expira em 6 dias'],
-      ['13:55:03','CC','TOOL','mcp lea.memory_search("decaimento") → 4 páginas'],
-      ['13:54:31','CX','TOOL','Read api/webhooks/pagamento.ts'],
-      ['13:52:18','LE','CRON','consolidar-sessoes executada · 3 páginas']
-    ].map(r=>({ts:r[0],k:r[1],type:r[2],text:r[3]}));
-    const feed=[...s.liveFeed,...baseFeed].slice(0,14).map(f=>({...h(f.k),...f,tColor:TYPE[f.type],anim:f.fresh?'leaIn .4s ease-out':'none'}));
-    const costs=[['CC',.82,'R$ 8,91',C.mag],['CX',.44,'R$ 4,77',C.cyan],['LE',.29,'R$ 3,12',C.cyan],['CR',.15,'R$ 1,62',C.wht]].map(c=>({...h(c[0]),bar:bar(c[1],16),value:c[2],barColor:c[3]}));
-    const CH={TELEGRAM:C.cyan,DISCORD:C.vio,SLACK:C.mag,WHATSAPP:C.grn,INTERNO:C.mut};
-    const cronNext=[
-      {time:'14:30',in:'em 27m',title:'verificar certificados TLS do homelab',channel:'SLACK'},
-      {time:'18:00',in:'em 3h57',title:'backup semanal da wiki para o remoto',channel:'DISCORD'},
-      {time:'23:00',in:'em 8h57',title:'consolidar sessões e aplicar decaimento',channel:'INTERNO'},
-      {time:'08:00',in:'amanhã',title:'resumo das PRs que precisam de revisão',channel:'TELEGRAM'}
-    ].map(c=>({...c,chColor:CH[c.channel]}));
+    // ---- tela 01 OVERVIEW: tudo daqui vem do daemon ----
+    const ov=window.LeaPaineis.overview(dados,UI,{agora:s.now});
+    const stats=ov.stats;
+    stats.forEach(x=>{x.go=()=>set({screen:x.destino})});
+    const agents=ov.agents;
+    agents.forEach(a=>{a.cursor=a.sessao?'pointer':'default';
+      a.open=()=>{if(a.sessao)set({screen:'console',thread:a.sessao,extraMsgs:[]})}});
+    const feed=ov.feed;
+    const costs=ov.costs;
+    const cronNext=ov.cronNext;
+    const CH=UI.CH;
 
     // memória
     const treeRaw=[
@@ -1366,72 +1390,25 @@ class Component extends DCLogic {
           E('text',{x:n[1],y:n[2]+n[3]+16,textAnchor:'middle',fill:cur?C.wht:d?'#c4d0dc':'#7e8c9b',style:{font:`${cur?600:400} ${cur?12:10}px 'JetBrains Mono',monospace`}},n[0]))}));
 
     // sessões
-    const sessRaw=[
-      ['14:03','CC','s-7f3a','lea-core','47m','ATIVA','Implementando projeção de decaimento por tier; testes de memória passando.','312 tool calls · 6 páginas lidas · 2 escritas'],
-      ['14:01','CR','s-a91d','site-portfolio','1h12','HANDOFF','Migrou o formulário de contato para server actions em 2 de 3 rotas.','188 tool calls · handoff hf-0x3e7a'],
-      ['13:59','GM','s-88f0','infra-homelab','34m','HANDOFF','Ajustou script de backup restic; prune bloqueado por lock no B2.','74 tool calls · handoff hf-0x3e61'],
-      ['13:41','CX','s-2c91','cliente-acme','2h06','ATIVA','Refatorando o webhook de pagamento para idempotência com retry.','421 tool calls · 11 páginas lidas'],
-      ['12:30','LE','s-c4d2','infra-homelab','—','ATIVA','Sessão autônoma: crons, Telegram e manutenção da wiki.','3 subagentes · 2 skills evoluídas'],
-      ['11:20','CX','s-1e07','cliente-acme','58m','ENCERRADA','Mapeou os eventos do gateway de pagamento e documentou na wiki.','handoff hf-0x3e52 assumido por claude-code'],
-      ['09:12','CC','s-6b2a','lea-core','1h40','ENCERRADA','Definiu formato v2 do handoff e o hook Stop que o gera.','página formato-handoff criada']
-    ];
-    const sessions=sessRaw.filter(r=>s.sessFilter==='ALL'||r[1]===s.sessFilter).map(r=>({...h(r[1]),...st(r[5]),t:r[0],agent:HS[r[1]].name,id:r[2],project:r[3],dur:r[4],summary:r[6],meta:r[7]}));
-    const sessFilters=['ALL','CC','CX','GM','CR','LE'].map(k=>{const a=s.sessFilter===k;const col=k==='ALL'?C.cyan:HS[k].hColorSolid;return {label:k==='ALL'?'TODOS':k,go:()=>set({sessFilter:k}),bg:a?col:'transparent',color:a?'#0a0a0f':col,bc:col}});
-    const hoRaw=[
-      {id:'hf-0x3e7a',k:'CR',from:'cursor · s-a91d',when:'há 2 min',title:'Formulários com server actions',project:'site-portfolio',
-        stopped:'Rotas /contato e /newsletter migradas e em produção no preview. Falta /orcamento, que usa upload de arquivo.',
-        failed:'Teste e2e contato.spec.ts falha de forma intermitente no captcha (timeout de 5s no CI).',
-        open:['Decidir entre manter hCaptcha ou trocar por Turnstile','Atualizar a página site-portfolio/formularios'],pages:'cita 3 páginas · sugerido: claude-code'},
-      {id:'hf-0x3e61',k:'GM',from:'gemini-cli · s-88f0',when:'há 4 min',title:'Backup restic no B2',project:'infra-homelab',
-        stopped:'Script de backup ajustado; primeira execução completa (4,2 GB, 18 min).',
-        failed:'Prune não rodou: lock antigo no repositório B2, provavelmente de um job interrompido dia 24.',
-        open:['Rodar restic unlock depois de confirmar que nenhum job está ativo','Agendar prune semanal separado do backup'],pages:'cita 2 páginas · sugerido: lea-agent'},
-      {id:'hf-0x3e58',k:'CC',from:'claude-code · s-5d19',when:'há 2h43',title:'Rate limit no MCP de memória',project:'lea-core',
-        stopped:'Servidor MCP aceita 20 req/s por agente; limite aplicado em memory_search e memory_write.',
-        failed:'Codex dispara buscas em paralelo e recebe 429 em rajadas no início da sessão.',
-        open:['Implementar fila com backoff no cliente','Ou subir o limite só para SessionStart'],pages:'cita 4 páginas · sugerido: codex'}
-    ];
-    const handoffs=hoRaw.map(x=>{const c=s.claimed[x.id];return {...h(x.k),...x,isOpen:!c,isClaimed:!!c,claimedBy:'ASSUMIDO POR CLAUDE-CODE · '+(c||''),
-      border:c?'#475c70':C.mag,shadow:c?'none':'inset 0 0 40px rgba(255,43,214,.07)',opacity:c?.55:1,claim:()=>openL(x.project,{'hf-0x3e7a':'CC','hf-0x3e61':'LE','hf-0x3e58':'CX'}[x.id],'handoff')}});
+    // ---- tela 06 HISTÓRICO & HANDOFFS ----
+    const sessions=se.sessions;
+    sessions.forEach(r=>{r.go=()=>{if(r.sessao)set({screen:'console',thread:r.sessao,extraMsgs:[]})}});
+    const sessFilters=se.sessFilters;
+    sessFilters.forEach(f=>{f.go=()=>set({sessFilter:f.filtro})});
+    const handoffs=se.handoffs;
+    handoffs.forEach(hf=>{hf.claim=()=>set({claimed:{...s.claimed,[hf.handoffId]:ts(s.now)}})});
 
-    // skills
-    const skRaw=[
-      {name:'resumir-prs',v:'1.4',o:'AUTO',ev:'HOJE',d:'Lista PRs abertas que pedem revisão e agrupa por repositório.',u:'214×',sc:'97%',sp:'▂▃▃▅▄▆▇',hist:[['1.4','agrupa por repositório','hoje'],['1.3','ignora PRs do dependabot','3d']]},
-      {name:'extrair-handoff',v:'1.7',o:'AUTO',ev:'',d:'Gera onde parou, o que falhou e em aberto ao fim da sessão.',u:'402×',sc:'99%',sp:'▅▆▅▇▆▇█',hist:[['1.7','cita páginas por slug','5d'],['1.6','detecta testes falhando','12d']]},
-      {name:'triagem-de-issues',v:'3.0',o:'AUTO',ev:'ONTEM',d:'Rotula issues novas e sugere responsável pelo histórico.',u:'156×',sc:'91%',sp:'▃▃▄▄▅▆▆',hist:[['3.0','usa memória de decisões','ontem'],['2.4','reduz falsos "bug"','9d']]},
-      {name:'deploy-homelab',v:'2.1',o:'MANUAL',ev:'',d:'Faz deploy via docker compose com healthcheck e rollback.',u:'88×',sc:'95%',sp:'▂▁▃▂▂▃▂',hist:[['2.1','rollback automático','20d'],['2.0','migra para compose v2','2m']]},
-      {name:'conciliar-faturas-acme',v:'0.9',o:'AUTO',ev:'NOVA',d:'Cruza faturas do gateway com o ERP do cliente e aponta divergências.',u:'41×',sc:'88%',sp:'▁▁▁▁▃▅▇',hist:[['0.9','tolera centavos de arredondamento','2d'],['0.8','criada a partir de 6 sessões','4d']]},
-      {name:'revisar-migracao-sql',v:'1.1',o:'MANUAL',ev:'',d:'Checa locks, índices e reversibilidade antes de aplicar.',u:'23×',sc:'100%',sp:'▁▂▁▁▂▁▂',hist:[['1.1','checa ALTER em tabelas grandes','1m']]},
-      {name:'responder-telegram',v:'1.5',o:'AUTO',ev:'',d:'Responde mensagens curtas consultando memória pessoal.',u:'530×',sc:'94%',sp:'▆▇▆█▇▆▇',hist:[['1.5','respeita horário de silêncio','8d'],['1.4','resume áudios','15d']]},
-      {name:'monitorar-certificados',v:'1.2',o:'AUTO',ev:'HOJE',d:'Varre TLS do homelab e alerta abaixo de 10 dias.',u:'12×',sc:'100%',sp:'▁▁▁▂▃▄▅',hist:[['1.2','inclui certificados internos','hoje'],['1.1','agrupa alertas','2d']]},
-      {name:'gerar-changelog',v:'2.2',o:'MANUAL',ev:'',d:'Monta changelog a partir de commits convencionais.',u:'67×',sc:'98%',sp:'▃▂▃▃▂▄▃',hist:[['2.2','separa breaking changes','1m']]}
-    ];
-    const sf=s.skillFilter;
-    const skills=skRaw.filter(k=>sf==='Todas'||(sf==='Automáticas'&&k.o==='AUTO')||(sf==='Manuais'&&k.o==='MANUAL')||(sf==='Evoluídas'&&k.ev)).map(k=>({
-      name:k.name,version:k.v,origin:k.o==='AUTO'?'◆ CRIADA PELO AGENTE':'✎ MANUAL',originColor:k.o==='AUTO'?C.cyan:'#8a99ab',evolved:!!k.ev,evolvedWhen:k.ev,desc:k.d,uses:k.u,success:k.sc,spark:k.sp,
-      border:k.ev?C.mag:'#475c70',shadow:k.ev?'inset 0 0 40px rgba(255,43,214,.09)':'none',
-      history:k.hist.map((x,i)=>({v:x[0],msg:x[1],when:x[2],color:i===0&&k.ev?C.mag:'#7e8c9b'}))}));
-    const skillFilters=['Todas','Automáticas','Manuais','Evoluídas'].map(k=>{const a=sf===k;return {label:k.toUpperCase(),go:()=>set({skillFilter:k}),bg:a?C.cyan:'transparent',color:a?'#0a0a0f':C.cyan,bc:a?C.cyan:'#325f6f'}});
+    // ---- tela 05 SKILLS ----
+    const sk=window.LeaPaineis.skills(dados,UI,{agora:s.now,filtro:s.skillFilter});
+    const skills=sk.skills;
+    const skillFilters=sk.skillFilters;
+    skillFilters.forEach(f=>{f.go=()=>set({skillFilter:f.filtro})});
 
-    // automações
-    const cr=[
-      {id:'cron-01',text:'Todo dia às 8h, me manda um resumo das PRs abertas que precisam da minha revisão',cron:'0 8 * * *',next:'amanhã 08:00',channel:'TELEGRAM',s:'OK',last:'hoje 08:00 · 12s',
-        log:[['08:00:00','INFO','job iniciado · skill resumir-prs v1.3'],['08:00:04','TOOL','gh pr list --search "review-requested:@me" → 7 PRs'],['08:00:09','INFO','3 PRs do dependabot ignoradas'],['08:00:12','SEND','Telegram @rafa · 412 caracteres'],['08:00:12','OK','concluído em 12s · R$ 0,04']]},
-      {id:'cron-02',text:'Toda sexta às 18h, faz backup da wiki pro repositório remoto e me avisa se falhar',cron:'0 18 * * 5',next:'sex 18:00',channel:'DISCORD',s:'OK',last:'sex 24/10 · 41s',
-        log:[['18:00:00','INFO','job iniciado'],['18:00:03','TOOL','git push backup main → 38 commits'],['18:00:41','OK','concluído · nada a reportar']]},
-      {id:'cron-03',text:'A cada 30 minutos, verifica se algum certificado TLS do homelab expira em menos de 10 dias',cron:'*/30 * * * *',next:'hoje 14:30',channel:'SLACK',s:'ALERTA',last:'13:30 · 1 cert < 10d',
-        log:[['13:30:00','INFO','job iniciado · skill monitorar-certificados v1.1'],['13:30:01','TOOL','varrendo 14 hosts em homelab.lan'],['13:30:02','WARN','vault.homelab.lan expira em 6 dias (02/11)'],['13:30:02','SEND','Slack #infra · alerta enviado'],['13:30:03','SKILL','proposta: incluir certificados internos → v1.2'],['13:30:03','OK','concluído em 1.8s']]},
-      {id:'cron-04',text:'Segunda às 9h, relatório semanal de custo de tokens por agente',cron:'0 9 * * 1',next:'seg 09:00',channel:'SLACK',s:'OK',last:'seg 20/10 · 8s',
-        log:[['09:00:00','INFO','job iniciado'],['09:00:06','INFO','total semana: R$ 112,30 · 14,8M tokens'],['09:00:08','OK','enviado para #custos']]},
-      {id:'cron-05',text:'Todo dia às 23h, consolida as sessões do dia em páginas de memória e aplica o decaimento',cron:'0 23 * * *',next:'hoje 23:00',channel:'INTERNO',s:'OK',last:'ontem 23:00 · 2m14',
-        log:[['23:00:00','INFO','19 sessões para consolidar'],['23:01:40','INFO','37 páginas atualizadas · 4 rebaixadas para cold'],['23:02:14','OK','commit 9e1b4d0']]},
-      {id:'cron-06',text:'Dia 1 de cada mês, me lembra de pagar a fatura da VPS',cron:'0 10 1 * *',next:'—',channel:'WHATSAPP',s:'PAUSADA',last:'01/10 · 2s',
-        log:[['—','INFO','pausada por rafa em 15/10: "migrei pro homelab"']]}
-    ];
-    const LV={INFO:'#7e8c9b',TOOL:C.cyan,SEND:C.grn,OK:C.grn,WARN:C.yel,SKILL:C.mag};
-    const crons=cr.map((c,i)=>{const a=s.cronSel===i;return {...c,...st(c.s),chColor:CH[c.channel],pick:()=>set({cronSel:i}),bg:a?'rgba(0,240,255,.05)':'transparent',bc:a?C.cyan:'transparent',textColor:c.s==='PAUSADA'?'#7e8c9b':'#e6edf3'}});
-    const sc=cr[s.cronSel];
-    const selCron={id:sc.id,lastFull:sc.last,log:sc.log.map(l=>({ts:l[0],lvl:l[1],msg:l[2],color:LV[l[1]]}))};
+    // ---- tela 07 AUTOMAÇÕES ----
+    const au=window.LeaPaineis.automacoes(dados,UI,{agora:s.now,selecionada:s.cronSel});
+    const crons=au.crons;
+    crons.forEach(c=>{c.pick=()=>set({cronSel:c.id})});
+    const selCron=au.selCron;
 
     // console
     const tools=[
@@ -1500,38 +1477,30 @@ class Component extends DCLogic {
     const injected=[{slug:'infra-homelab/backup-restic',s:'0.82'},{slug:'handoff/hf-0x3e61',s:'0.90'},{slug:'_global/preferencias-rafa',s:'0.95'}];
 
     // canais
-    const G={on:{g:'●',color:C.grn,ts:'0 0 6px '+C.grn},err:{g:'◐',color:C.yel,ts:'0 0 6px '+C.yel},off:{g:'○',color:'#4c6073',ts:'none'}};
-    const cell=(k,note='')=>({...G[k],note});
-    const matrix=[
-      {...h('CC'),name:'claude-code',ver:'2.1.4',cells:[cell('on'),cell('on'),cell('on'),cell('on'),cell('on'),cell('on','R/W'),cell('on')],last:'há 1s'},
-      {...h('CX'),name:'codex',ver:'0.48.0',cells:[cell('on'),cell('on'),cell('off'),cell('on'),cell('err','429'),cell('on','R/W'),cell('on')],last:'há 3s'},
-      {...h('CR'),name:'cursor',ver:'1.9',cells:[cell('on'),cell('off'),cell('off'),cell('on'),cell('on'),cell('on','R'),cell('on')],last:'há 12s'},
-      {...h('GM'),name:'gemini-cli',ver:'0.11.2',cells:[cell('on'),cell('on'),cell('off'),cell('on'),cell('on'),cell('on','R/W'),cell('on')],last:'há 4min'},
-      {...h('LE'),name:'lea-agent',ver:'0.8.2',cells:[cell('on'),cell('on'),cell('on'),cell('on'),cell('on'),cell('on','R/W'),cell('on')],last:'agora'},
-      {...h('AD'),name:'aider',ver:'0.86',cells:[cell('err','timeout'),cell('off'),cell('off'),cell('off'),cell('off'),cell('on','R'),cell('off')],last:'há 3d'}
-    ];
-    const platforms=[
-      {name:'TELEGRAM',...st('ONLINE'),handle:'@lea_rafa_bot',msgs:'142',lat:'210ms',routes:'DM · 2 grupos',note:'última: "lembra de renovar o domínio" · 13:58',noteColor:'#8a99ab',btn:'CONFIGURAR',btnColor:C.cyan,border:'#475c70'},
-      {name:'DISCORD',...st('ONLINE'),handle:'homelab · #lea · #alertas',msgs:'58',lat:'95ms',routes:'2 canais',note:'resumo das PRs entregue · 08:00',noteColor:'#8a99ab',btn:'CONFIGURAR',btnColor:C.cyan,border:'#475c70'},
-      {name:'SLACK',...st('ONLINE'),handle:'acme-dev · #infra · #custos',msgs:'23',lat:'180ms',routes:'2 canais · 1 DM',note:'alerta de certificado enviado · 13:30',noteColor:'#8a99ab',btn:'CONFIGURAR',btnColor:C.cyan,border:'#475c70'},
-      {name:'WHATSAPP',...st('RECONECTANDO'),handle:'+55 11 9••••-4021',msgs:'9',lat:'—',routes:'DM',note:'sessão expirou às 13:40. Escaneie o QR code para reconectar.',noteColor:C.yel,btn:'GERAR QR CODE',btnColor:C.yel,border:'#606123'}
-    ];
+    // ---- tela 08 CANAIS & AGENTES ----
+    const ca=window.LeaPaineis.canais(dados,UI,{agora:s.now});
+    const matrix=ca.matrix;
+    const platforms=ca.platforms;
 
-    // projetos
-    const P=s.projects.find(p=>p.id===s.projSel)||s.projects[0];
-    const projList=s.projects.map(p=>{const a=p.id===P.id;const act=p.running.length;return {...p,pick:()=>set({projSel:p.id,boot:s.boot&&s.boot.proj===p.id?s.boot:null,lMode:'interativo'}),
-      border:a?C.cyan:'#475c70',shadow:a?'inset 0 0 30px rgba(0,240,255,.08)':'none',nameColor:a?C.cyan:'#e6edf3',
-      activeTxt:act?`${act} agente${act>1?'s':''} ativo${act>1?'s':''}`:'nenhum agente',activeColor:act?C.grn:'#7e8c9b',hasHandoff:!!p.handoff,
-      badges:p.running.map(r=>h(r.k))}});
-    const setRun=(sid,fn)=>set({projects:s.projects.map(p=>p.id!==P.id?p:{...p,running:fn(p.running,sid)})});
-    const running=P.running.map(r=>({...h(r.k),...r,agent:HS[r.k].name,ctxBar:bar(r.ctx)+' '+Math.round(r.ctx*100)+'%',sColor:ST[r.status]||C.yel,
-      isBooting:r.status==='INICIANDO',isPaused:r.status==='PAUSADA',notPaused:r.status!=='PAUSADA',
-      openConsole:()=>set({screen:'console',thread:r.id,extraMsgs:[]}),
-      pause:()=>setRun(r.id,(l,id)=>l.map(x=>x.id===id?{...x,status:x.status==='PAUSADA'?'ATIVA':'PAUSADA'}:x)),
-      stop:()=>setRun(r.id,(l,id)=>l.filter(x=>x.id!==id))}));
-    const LP=s.projects.find(p=>p.id===s.lProj)||s.projects[0];
-    const projOpts=s.projects.map(p=>{const a=p.id===LP.id;return {id:p.id,path:p.path,pick:()=>set({lProj:p.id,lMode:'interativo',lTask:'',lBranch:'feat/'}),
-      bg:a?'rgba(0,240,255,.08)':'transparent',bc:a?C.cyan:'#325f6f',color:a?C.cyan:'#e6edf3',hoTxt:p.handoff?'1 handoff pendente':p.running.length+' rodando',hoColor:p.handoff?C.mag:'#677b8e'}});
+    // ---- tela 02 PROJETOS ----
+    const pr=window.LeaPaineis.projetos(dados,UI,{agora:s.now,selecionado:s.projSel});
+    const P=pr.P;
+    const projList=pr.projList;
+    projList.forEach(x=>{x.pick=()=>set({projSel:x.projetoId,boot:null,lMode:'interativo'})});
+    const running=pr.running;
+    running.forEach(r=>{
+      r.openConsole=()=>set({screen:'console',thread:r.sessao,extraMsgs:[]});
+      // Pausar e parar são escritas no daemon, não mudança de estado local: o
+      // protótipo fingia o efeito mexendo numa lista em memória.
+      r.pause=()=>window.LeaDados&&window.LeaDados.agir('pausar-sessao',{id:r.sessao});
+      r.stop=()=>window.LeaDados&&window.LeaDados.agir('parar-sessao',{id:r.sessao});
+    });
+
+    const LP=pr.projList.find(x=>x.projetoId===s.lProj||x.id===s.lProj)||pr.P;
+    const projOpts=pr.projList.map(x=>{const a=x.projetoId===LP.projetoId;return {id:x.id,path:x.path,
+      pick:()=>set({lProj:x.projetoId,lMode:'interativo',lTask:'',lBranch:'feat/'}),
+      bg:a?'rgba(0,240,255,.08)':'transparent',bc:a?C.cyan:'#325f6f',color:a?C.cyan:'#e6edf3',
+      hoTxt:x.hasHandoff?'1 handoff pendente':x.activeTxt,hoColor:x.hasHandoff?C.mag:'#677b8e'}});
     const AG=['CC','CX','GM','CR','LE'].map(k=>{const a=s.lAgent===k;const H=HS[k];return {...H,label:H.name,pick:()=>set({lAgent:k}),
       bg:a?H.hColorSolid:'transparent',color:a?'#0a0a0f':H.hColorSolid,bc:a?H.hColorSolid:'#325f6f',note:k==='LE'?'autônomo':k==='GM'?'ocioso':'pronto',noteColor:a?'#0a0a0f':'#7e8c9b'}});
     const modesRaw=[['interativo','INTERATIVO','abre o console e você conduz'],['autonomo','AUTÔNOMO','roda sozinho e avisa no Telegram']];
@@ -1579,8 +1548,18 @@ class Component extends DCLogic {
       isAutomacoes:s.screen==='automacoes', isConsole:s.screen==='console', isCanais:s.screen==='canais',
       goAutomacoes:()=>set({screen:'automacoes'}),
       stats, agents, feed, costs, cronNext,
+      feedAviso:ov.feedAviso, agentsAviso:ov.agentsAviso, costsAviso:ov.costsAviso, cronAviso:ov.cronAviso,
+      harnessCount:ov.harnessCount, orcamentoUsado:ov.orcamentoUsado,
+      orcamentoTotal:ov.orcamentoTotal, hostLabel:ov.hostLabel,
+      versao, dataHoje, gatewayCor, gatewayRodape, gatewayInfo, wikiRodape,
+      cronRodape:ov.cronNext.length?(ov.cronNext[0].time+' · '+ov.cronNext[0].title):'nenhuma cron agendada',
+      cpuBar, cpuPct, memBar, memUso,
       tree, memTabs, memPage:s.memTab==='page', memGraph:s.memTab==='graph', graph, versions,
-      sessions, sessFilters, handoffs, pendingCount:pending,
+      sessions, sessFilters, handoffs, pendingCount:se.pendingCount,
+      sessionsAviso:se.sessionsAviso, sessionsCabecalho:se.sessionsCabecalho, handoffsAviso:se.handoffsAviso,
+      skillsAviso:sk.skillsAviso, resumoSkills:sk.resumo, cronsAviso:au.cronsAviso, resumoCrons:au.resumo,
+      matrixAviso:ca.matrixAviso, platformsAviso:ca.platformsAviso,
+      projetosAviso:pr.projetosAviso, runningAviso:pr.runningAviso, projCount:pr.projCount, noRunning:pr.noRunning,
       skills, skillFilters, crons, selCron,
       messages, input:s.input, showSlash, slashItems, models, modelOpen:s.modelOpen, model:s.model, injected,
       toggleModel:()=>set({modelOpen:!s.modelOpen}),

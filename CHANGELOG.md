@@ -5,6 +5,50 @@ Enquanto o LEA não tem release, cada entrada é uma fase da especificação.
 
 ## [Não publicado]
 
+### O painel passa a falar com o daemon
+
+- **O protótipo chamava um endereço e mentia nas dez telas.** `app/index.html`
+  tinha 1607 linhas, dez abas e **um** endereço do daemon em uso
+  (`POST /api/agent/runs`); o resto era dado embutido na página. Como ela
+  renderizava inteira, parecia funcionar. Agora há três camadas: a loja
+  (`assets/lea-dados.js`) fala com o daemon e normaliza; um mapeador por tela
+  (`assets/paineis/*.js`) traduz estado em variáveis do template; o `index.html`
+  só desenha. O contrato entre elas está em [docs/painel.md](docs/painel.md).
+- **A invariante:** fatia sem resposta mostra o estado dela (`carregando`,
+  `vazio`, `erro`), nunca um valor plausível. Cada lista ganhou slot de aviso —
+  sem ele, mapeador certo com fatia em erro ainda exibia lista em branco, e a
+  invariante quebrava na última polegada.
+- **O que saiu da tela por não existir no daemon:** uso de contexto por sessão,
+  sha do último commit, páginas por projeto, chamadas de ferramenta, taxa de
+  sucesso de skill, histórico de versões, latência e mensagens por canal. Tudo
+  vira traço, com teste proibindo cada um de voltar a aparecer preenchido.
+- **Duas rotas que faltavam:** `GET /api/events` (o feed do Overview é da
+  máquina, não de uma sessão; só existia o feed por sessão) e `GET /api/fleet`
+  (o CLI lia direto do banco e a interface não tinha como perguntar).
+- **Preço do Opus 5** e do resto da família Claude 5 na tabela de custos. O
+  Haiku 5.5 ficou de fora de propósito: o preço dele muda acima de 100K tokens
+  de prompt e o código não tem faixas — gravar a faixa baixa subcobraria prompt
+  longo em 5x.
+- Mentiras pequenas do esqueleto que sumiram junto: `v0.8.2` no canto com a
+  versão real em `0.1.0`, o relógio contando a partir de uma data fixa escrita
+  no código, "uptime 12d 04h", "cpu 27%" e o orçamento "R$ 18,42 / R$ 40,00".
+
+#### Defeitos que a ligação revelou
+
+- **O feed lia `p.tool`/`p.input`; o hook manda `tool_name`/`tool_input`.** Com
+  evento real a linha saía só "ferramenta". Passou verde porque o teste
+  inventava o payload do mesmo jeito que o código o lia -- código e teste
+  concordando entre si e discordando do banco. A leitura de payload foi para
+  `assets/lea-eventos.js`, com os nomes tirados de `select payload_json from
+  events`, e as telas que precisam dela usam a mesma.
+- **O Overview lia `next_run_at`**, e a loja normaliza para `next_run`, que é o
+  nome do próprio contrato. A lista de próximas cron sairia sempre vazia com
+  dado real.
+- **`Illegal invocation` no navegador**, invisível no node: a loja arrancava
+  `fetch` e `setTimeout` do `window` e os chamava soltos. O Chrome recusa; o
+  node aceita. Efeito: `iniciar()` estourava e as dezesseis fatias ficavam em
+  "carregando" para sempre, com o daemon no ar e respondendo.
+
 ### Interface e orquestração
 
 - **A LEA ganhou janela própria** (`lea avatar`) e saiu do dashboard. É um
