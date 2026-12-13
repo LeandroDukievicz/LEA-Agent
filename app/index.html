@@ -5,6 +5,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%2300e5ff' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3.5' fill='%2300e5ff'/%3E%3C/svg%3E">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="assets/lea-presence.js" defer></script>
+<script src="assets/lea-ui.js"></script>
 <script src="assets/dc-runtime.js"></script>
 </head>
 <body>
@@ -1204,20 +1205,9 @@ html,.lea-scroll{scrollbar-gutter:stable}
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script="" data-props="{&quot;scanlines&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Efeitos&quot;},&quot;liveFeed&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Efeitos&quot;},&quot;startScreen&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;default&quot;:&quot;overview&quot;,&quot;options&quot;:[&quot;overview&quot;,&quot;projetos&quot;,&quot;memoria&quot;,&quot;sessoes&quot;,&quot;skills&quot;,&quot;automacoes&quot;,&quot;console&quot;,&quot;canais&quot;],&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Navegação&quot;}}">
-const C={cyan:'#00f0ff',mag:'#ff2bd6',yel:'#f5ff3b',grn:'#39ff88',vio:'#9b8cff',wht:'#e6edf3',mut:'#7e8c9b',off:'#677b8e'};
-const HS={
-  CC:{hCode:'CC',hColor:C.mag,hBg:'transparent',hBorder:C.mag,hColorSolid:C.mag,name:'claude-code'},
-  CX:{hCode:'CX',hColor:C.cyan,hBg:'transparent',hBorder:C.cyan,hColorSolid:C.cyan,name:'codex'},
-  GM:{hCode:'GM',hColor:C.vio,hBg:'transparent',hBorder:C.vio,hColorSolid:C.vio,name:'gemini-cli'},
-  CR:{hCode:'CR',hColor:C.wht,hBg:'transparent',hBorder:C.wht,hColorSolid:C.wht,name:'cursor'},
-  LE:{hCode:'LE',hColor:'#0a0a0f',hBg:C.cyan,hBorder:C.cyan,hColorSolid:C.cyan,name:'lea-agent'},
-  AD:{hCode:'AD',hColor:'#8a99ab',hBg:'transparent',hBorder:'#4c6073',hColorSolid:'#8a99ab',name:'aider'}
-};
-const h=k=>({...HS[k]});
-const ST={ONLINE:C.grn,OCIOSO:C.mut,OFFLINE:C.off,ALERTA:C.yel,ATIVA:C.grn,ENCERRADA:C.mut,HANDOFF:C.mag,OK:C.grn,PAUSADA:C.mut,ERRO:C.yel,RECONECTANDO:C.yel,INICIANDO:C.cyan};
-const st=s=>({sLabel:s,sColor:ST[s]});
-const bar=(p,n=10)=>{const k=Math.round(p*n);return '▮'.repeat(k)+'▯'.repeat(n-k)};
-const TYPE={TOOL:C.cyan,PROMPT:C.wht,SESSÃO:C.mag,SKILL:C.mag,MEM:C.cyan,MSG:C.grn,CRON:C.vio,ALERTA:C.yel};
+// Paleta, crachás de harness e formatadores vêm de assets/lea-ui.js, para o
+// index.html e os mapeadores de tela lerem os mesmos valores.
+const {C,HS,ST,TYPE,h,st,bar}=window.LeaUI;
 const SCREENS=[
   {id:'overview',num:'01',label:'OVERVIEW',sub:'visão geral do enxame',g:'OPERAR'},
   {id:'projetos',num:'02',label:'PROJETOS',sub:'projetos e agentes rodando',g:'OPERAR'},
