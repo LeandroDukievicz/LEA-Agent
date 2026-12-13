@@ -3,6 +3,7 @@
 ``lea daemon``  sobe o núcleo (com ou sem janela)
 ``lea hook``    ponte chamada de dentro dos agentes de código
 ``lea doctor``  diagnostica a instalação
+``lea install`` registra o LEA no sistema (serviço, menu, ícone)
 ``lea mcp``     servidor MCP de memória (Fase 2)
 """
 
@@ -470,6 +471,13 @@ def daemon(
         port=bind_port,
         log_level="warning",
         access_log=False,
+        # Teto para o desligamento. A causa de o daemon ficar pendurado era o
+        # `/ws` não ler do socket, e isso foi consertado em `server/app.py` --
+        # mas uma conexão presa não pode ser capaz de prender o processo para
+        # sempre de novo. Com `systemctl stop`, o systemd mandaria SIGKILL
+        # depois do TimeoutStopSec e o lifespan nunca rodaria: as sessões não
+        # seriam encerradas na ordem e o banco fecharia no tranco.
+        timeout_graceful_shutdown=15,
     )
 
 
@@ -805,6 +813,84 @@ async def _harnesses(install: str | None) -> None:
     console.print("[dim]instalar:[/] lea harnesses --install claude-code")
 
 
+@app.command("install")
+def install_service(
+    com_servico: bool = typer.Option(
+        True,
+        "--service/--no-service",
+        help="Instala também o serviço do systemd que sobe o daemon no login.",
+    ),
+) -> None:
+    """Faz o sistema conhecer o LEA: serviço do usuário, menu e ícone.
+
+    Tudo dentro de ``$HOME``, sem ``sudo``. O que muda depois disto é que o
+    daemon deixa de depender de um terminal aberto: ele sobe no login e volta
+    sozinho se cair.
+
+    Idempotente -- rodar de novo depois de atualizar o LEA reescreve a unidade
+    com o caminho novo do executável.
+    """
+    from lea import service
+
+    relatorios = service.install(with_service=com_servico)
+
+    table = Table(show_header=True, header_style="bold cyan", box=None, pad_edge=False)
+    table.add_column("arquivo")
+    table.add_column("estado")
+    table.add_column("caminho", overflow="fold")
+
+    problemas = 0
+    rotulos = {
+        service.unit_path(): "serviço",
+        service.desktop_path(): "menu",
+        service.icon_path(): "ícone",
+    }
+    for relatorio in relatorios:
+        rotulo = rotulos.get(relatorio.path, relatorio.path.name)
+        if relatorio.ok:
+            table.add_row(rotulo, f"[green]{relatorio.action}[/]", str(relatorio.path))
+        else:
+            problemas += 1
+            table.add_row(rotulo, "[red]falhou[/]", relatorio.problem or "")
+    console.print(table)
+
+    if not com_servico:
+        console.print("\nServiço não instalado (--no-service). Suba o daemon com [cyan]lea daemon[/].")
+    else:
+        ligado = service.enable()
+        if ligado.ok:
+            console.print(f"\nserviço: [green]{service.service_state()}[/]")
+            console.print("Ver log: [cyan]journalctl --user -u lea -f[/]")
+        else:
+            problemas += 1
+            err_console.print(f"\n[yellow]serviço escrito, mas não ligado:[/] {ligado.problem}")
+            console.print("A unidade está no lugar; ligue quando houver sessão de usuário:")
+            console.print("  [cyan]systemctl --user enable --now lea[/]")
+            console.print("Enquanto isso, o daemon sobe à mão com [cyan]lea daemon[/].")
+
+    # O serviço sobe o daemon, mas quem o torna útil são os hooks dentro dos
+    # agentes de código -- e eles vivem na configuração de cada CLI, não aqui.
+    console.print("\nFalta ligar os agentes: [cyan]lea harnesses --install claude-code[/]")
+
+    if problemas:
+        raise typer.Exit(1)
+
+
+@app.command("uninstall")
+def uninstall_service() -> None:
+    """Remove serviço, entrada de menu e ícone. Não toca em ``~/.lea``."""
+    from lea import service
+
+    for relatorio in service.remove():
+        if relatorio.problem:
+            err_console.print(f"[yellow]{relatorio.path.name}:[/] {relatorio.problem}")
+        else:
+            console.print(f"{relatorio.action}: {relatorio.path}")
+    console.print(
+        f"\nSeus dados continuam em [cyan]{paths.home()}[/] — wiki, banco e handoffs intactos."
+    )
+
+
 @app.command()
 def doctor() -> None:
     """Confere instalação, permissões e banco."""
@@ -897,6 +983,23 @@ async def _doctor() -> None:
                 )
     except Exception as exc:
         table.add_row("hooks", ok, f"não consegui conferir: {exc}")
+
+    # O daemon preso a um terminal aberto é a falha mais boba de todas: você
+    # fecha a aba e o centro de comando morre junto, sem log e sem aviso.
+    # `lea install` resolve, mas só quem sabe que ele existe roda.
+    #
+    # Amarelo e **sem contar como problema** de propósito: rodar `lea daemon`
+    # num tmux ou dentro de um container é modo legítimo, e fazer o doctor
+    # sair com 1 por isso quebraria CI e primeira execução de todo mundo.
+    from lea import service
+
+    estado_servico = service.service_state()
+    if estado_servico == "não instalado":
+        table.add_row("serviço do so", warn, "o daemon depende de um terminal aberto — `lea install`")
+    elif estado_servico.startswith("active"):
+        table.add_row("serviço do so", ok, estado_servico)
+    else:
+        table.add_row("serviço do so", warn, estado_servico)
 
     status.prime()
     stats = status.system_stats()

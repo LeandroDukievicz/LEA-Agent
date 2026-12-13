@@ -23,7 +23,7 @@ supervisão. Ver [docs/estudo-hermes.md](docs/estudo-hermes.md).
 
 ![Centro de Comando LEA](docs/screenshots/01-overview.png)
 
-## Estado: Fases 1 a 6 concluídas; Fase 7 em andamento
+## Estado: as sete fases concluídas
 
 O núcleo é um **daemon headless** com API local, WebSocket de eventos e receptor
 de hooks. A interface é um cliente dele — é o que permite rodar sem janela num
@@ -37,7 +37,7 @@ homelab e trocar a camada visual sem mexer no produto.
 | ✅ Fase 4 | handoffs: geração no `SessionEnd`, claim, injeção no contexto |
 | ✅ Fase 5 | lea-agent, skills, cron e **aprovação humana nos backends de CLI** (hook `PreToolUse`) |
 | ✅ Fase 6 | bots Telegram e Discord com allowlist e rotas por projeto |
-| 🟡 Fase 7 | custo estimado da Anthropic API; painel ligado ao daemon; wheel já leva a interface, instalador do SO pendente |
+| ✅ Fase 7 | custo estimado da Anthropic API; painel ligado ao daemon; `lea install` registra o LEA no sistema (serviço do usuário, menu, ícone) |
 
 A interface deixou de ser protótipo: as telas leem o daemon por uma loja de
 dados própria, e o que o daemon não sabe aparece como traço em vez de número
@@ -84,7 +84,60 @@ lea fleet      sobe, acompanha e encerra a frota de três agentes
 lea avatar     abre a LEA numa janela própria, fora do navegador
 lea dashboard  abre o dashboard no navegador, já ligado ao daemon
 lea doctor     diagnostica a instalação
+lea install    registra o LEA no sistema: serviço, menu e ícone
+lea uninstall  remove o que o install escreveu (não toca em ~/.lea)
 ```
+
+### Instalar no sistema
+
+Até aqui o daemon dependia de um terminal aberto: fechar a aba derrubava o
+centro de comando, e foi assim que ele morreu duas vezes durante o próprio
+desenvolvimento. `lea install` resolve isso registrando o LEA no sistema.
+
+```bash
+uv run lea install          # serviço do usuário + entrada de menu + ícone
+uv run lea install --no-service   # só o menu, em máquina sem systemd
+uv run lea uninstall        # desfaz; seus dados em ~/.lea ficam
+```
+
+Três arquivos, todos dentro de `$HOME`, **sem `sudo`**:
+
+| | |
+|---|---|
+| `~/.config/systemd/user/lea.service` | o daemon sobe no login e volta sozinho se cair |
+| `~/.local/share/applications/lea.desktop` | a LEA no menu de aplicativos, abrindo o painel já com token |
+| `~/.local/share/icons/hicolor/scalable/apps/lea.svg` | o ícone dos dois |
+
+**Por que serviço de usuário e não de sistema.** `~/.lea` é `0700` do dono, e é
+onde moram a wiki, o banco e os handoffs. Um `lea.service` em
+`/etc/systemd/system` rodaria como `root` ou como usuário de serviço e não
+conseguiria ler a própria memória. O escopo de usuário roda como você, com o
+seu `$HOME`.
+
+Depois de instalado:
+
+```bash
+systemctl --user status lea      # estado
+journalctl --user -u lea -f      # log ao vivo
+systemctl --user restart lea     # depois de atualizar o LEA
+```
+
+**Homelab sem ninguém logado:** `default.target` só dispara quando você entra na
+máquina. Para o daemon subir no boot e sobreviver ao logout:
+
+```bash
+loginctl enable-linger $USER
+```
+
+Isso não é feito pelo `lea install` de propósito — é uma mudança de como a sua
+conta se comporta no sistema inteiro, não só do LEA.
+
+**O que o `install` se recusa a fazer:** sobrescrever um `lea.service` que não
+tenha a marca dele, e gravar uma unidade cujo `ExecStart` não execute. O
+segundo caso é mais traiçoeiro do que parece — o fallback `python -m lea`
+funciona enquanto você está dentro do checkout e falha no boot, onde o
+diretório de trabalho é `/`. Por isso o comando **roda o candidato a partir de
+`/`** antes de escrever a unidade, em vez de só conferir se o arquivo existe.
 
 ## Agentes de código
 
@@ -758,6 +811,8 @@ Interface em português do Brasil; código, tabelas e APIs em inglês.
 
 - [docs/arquitetura.md](docs/arquitetura.md) — decisões, fonte da verdade,
   API completa e invariantes que o código assume
+- [docs/painel.md](docs/painel.md) — o contrato das telas: loja, mapeadores,
+  as 16 fatias e a invariante de não inventar dado
 - [docs/estudo-hermes.md](docs/estudo-hermes.md) — o que foi aprendido do
   Hermes Agent e o que fazemos diferente
 - [CHANGELOG.md](CHANGELOG.md) — o que entrou em cada fase, com os bugs

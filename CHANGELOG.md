@@ -5,6 +5,53 @@ Enquanto o LEA não tem release, cada entrada é uma fase da especificação.
 
 ## [Não publicado]
 
+### O sistema passa a conhecer o LEA (Fase 7)
+
+- **`lea install`** escreve três arquivos no escopo do usuário, sem `sudo`:
+  `~/.config/systemd/user/lea.service`, `~/.local/share/applications/lea.desktop`
+  e o ícone em `hicolor/scalable`. `lea uninstall` desfaz, e **não** toca em
+  `~/.lea` — desinstalar a integração não é apagar meses de memória. Serviço de
+  usuário e não de sistema porque `~/.lea` é `0700` do dono: um serviço rodando
+  como `root` não leria a própria wiki.
+- **O comando se recusa a gravar unidade que não funciona.** `ExecStart` é
+  validado **rodando o candidato a partir de `/`**, não conferindo se o arquivo
+  existe. O motivo é o fallback `python -m lea`, que importa o pacote enquanto
+  você está dentro do checkout e falha no boot, onde o diretório de trabalho é
+  `/` — a unidade subiria dizendo "instalado" e quebraria dias depois, no
+  `journalctl` de quem reiniciou a máquina.
+- **`LEA_HOME` vai fixado na unidade.** O gerenciador de usuário do systemd não
+  herda o ambiente do shell: sem isso, quem usa perfil separado ganharia um
+  serviço servindo `~/.lea` enquanto o CLI fala com outro diretório — dois
+  bancos, duas memórias, e nenhum erro à vista.
+- **Nada de arquivo alheio.** Cada arquivo leva uma marca; `lea.service` escrito
+  à mão por outra pessoa não é sobrescrito nem removido.
+- `lea doctor` ganhou a linha do serviço — amarela e **sem contar como
+  problema**, porque rodar `lea daemon` num tmux ou dentro de container é modo
+  legítimo.
+
+### O daemon agora sai quando mandam sair
+
+- **O defeito "o daemon não sai com SIGTERM" era do `/ws`, não do
+  desligamento.** O handler só escrevia na conexão e nunca lia dela — e o
+  desligamento do uvicorn chega ao app como quadro de fechamento, isto é, pela
+  leitura. Resultado: a porta de escuta fechava na hora e o processo esperava
+  para sempre uma conexão que ninguém ia terminar. Com uma aba do painel aberta
+  ele nunca saía; sem nenhuma, saía em 2s. Essa diferença foi o que isolou a
+  causa, depois de três diagnósticos errados — inclusive o que estava escrito
+  em `docs/painel.md`, que culpava o `lifespan`.
+- Consequência prática: `systemctl --user restart lea` levava o
+  `TimeoutStopSec` inteiro e terminava em SIGKILL, sem o `lifespan` rodar —
+  sessões não encerradas em ordem e banco fechado no tranco, a cada reinício.
+  Medido depois do conserto, com painel conectado: **0,21s**.
+- A mesma falta de leitura escondia um segundo efeito: aba fechada só era
+  percebida no próximo `send_json`, e num painel parado isso pode levar horas.
+- `timeout_graceful_shutdown=15` como teto, para que nenhuma conexão presa
+  possa prender o processo de novo.
+- Guardado por `tests/acceptance/test_fase7_instalador.py`: daemon de verdade,
+  WebSocket de verdade, sinal de verdade. Os 342 testes que já existiam passavam
+  verdes com o defeito presente.
+
+
 ### O painel passa a falar com o daemon
 
 - **O protótipo chamava um endereço e mentia nas dez telas.** `app/index.html`

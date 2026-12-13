@@ -220,6 +220,42 @@ O fluxo de aprovação está ligado ao backend API; propostas de atualização d
 skills, custo de `anthropic-api` e canais Telegram/Discord também estão ligados.
 Prompts nativos de aprovação dos CLIs ainda não estão ligados ao agente próprio.
 
+## Como o daemon vive na máquina
+
+O daemon é o processo que tudo o mais pressupõe: as interfaces são clientes
+dele, os hooks falam com ele, a frota depende dele. Até a Fase 7 ele vivia
+**dentro de um terminal** — fechar a aba derrubava o centro de comando, e foi
+assim que ele morreu duas vezes durante o próprio desenvolvimento.
+
+`lea install` (em `lea/service.py`) o registra no sistema, no **escopo do
+usuário**:
+
+| Arquivo | Para quê |
+|---|---|
+| `~/.config/systemd/user/lea.service` | sobe no login, volta sozinho se cair |
+| `~/.local/share/applications/lea.desktop` | entrada de menu, abrindo o painel com token |
+| `~/.local/share/icons/hicolor/scalable/apps/lea.svg` | ícone dos dois |
+
+**Usuário, não sistema.** `~/.lea` é `0700` do dono e guarda wiki, banco e
+handoffs. Uma unidade em `/etc/systemd/system` rodaria como `root` ou como
+usuário de serviço e não leria a própria memória. O escopo de usuário roda como
+você, com o seu `$HOME` — que é onde os dados estão.
+
+**O `ExecStart` é validado rodando, a partir de `/`.** Não basta conferir que o
+arquivo existe: o fallback `python -m lea` importa o pacote enquanto o processo
+está dentro do checkout e falha no boot, onde o diretório de trabalho é `/`.
+Validar de onde o serviço vai rodar é a única checagem que vale.
+
+**`LEA_HOME` vai fixado na unidade quando está posto.** O gerenciador de
+usuário do systemd não herda o ambiente do shell; sem isso, perfil separado
+daria um serviço servindo `~/.lea` enquanto o CLI fala com outro diretório.
+
+**Desligar é parte do contrato.** Um daemon gerenciado pelo sistema precisa sair
+quando mandam sair, senão todo `restart` termina em SIGKILL e o `lifespan` nunca
+roda. Isto obrigou a consertar um defeito que a suíte inteira não via: o `/ws`
+só escrevia na conexão e nunca lia dela, e o desligamento do uvicorn chega ao
+app **pela leitura**. Ver `docs/painel.md`.
+
 ## Invariantes que o código assume
 
 - **Horário é sempre UTC no banco.** A conversão acontece na borda, ao exibir.
@@ -230,6 +266,9 @@ Prompts nativos de aprovação dos CLIs ainda não estão ligados ao agente pró
   existe.
 - **Escrita em config de terceiro faz backup e merge.** Nunca sobrescreve.
 - **O hook nunca derruba a sessão do agente.** Daemon fora do ar = sai 0.
+- **Quem abre um WebSocket também lê dele.** Handler que só escreve não
+  percebe o cliente sumindo nem o desligamento do servidor, e prende o
+  processo inteiro: o uvicorn espera a conexão terminar antes de sair.
 - **Toda escrita na wiki é um commit.** É o que dá histórico e `git revert`.
 - **Sessão `active` de um processo morto é mentira.** O PTY pertence a quem o
   abriu, então o daemon varre as órfãs ao subir (`sessions.reap_orphans`).
