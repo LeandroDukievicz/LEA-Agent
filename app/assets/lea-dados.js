@@ -242,6 +242,7 @@
             tokens_in: numero(s.tokens_in),
             tokens_out: numero(s.tokens_out),
             cost_brl: numero(s.cost_brl),
+            tool_calls: numero(s.tool_calls),
             pid: numero(s.pid),
             worktree_path: texto(s.worktree_path),
             project_slug: projeto ? texto(projeto.slug) : null,

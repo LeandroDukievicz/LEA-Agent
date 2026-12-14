@@ -691,10 +691,9 @@ aparece como traço na tela, com teste proibindo que volte a sair preenchido:
 
 | o que o protótipo mostrava | por que não existe |
 |---|---|
-| uso de contexto por sessão (`61%`) | `sessions` tem `tokens_in`/`tokens_out` e nada sobre a janela do modelo |
+| uso de contexto por sessão (`61%`) | `sessions` tem `tokens_in`/`tokens_out` e nada sobre a janela do modelo — e em sessão de CLI essas duas são sempre zero: só o lea-agent vê o `usage` da API |
 | sha do último commit do projeto | nenhuma tabela guarda; derivar chamando git seria outra coisa |
 | páginas de memória por projeto | `GET /api/tree` é global |
-| chamadas de ferramenta por sessão | não contadas |
 | taxa de sucesso de skill | `skill_runs.success` existe no banco e nenhuma rota o expõe |
 | histórico de versões de skill | `skill_versions` existe e nenhuma rota o expõe |
 | latência e mensagens por canal | `channel_inbox` não tem rota |

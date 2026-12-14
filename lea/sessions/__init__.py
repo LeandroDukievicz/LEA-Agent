@@ -81,8 +81,34 @@ async def listing(
     limit: int = 100,
 ) -> list[dict[str, Any]]:
     """Sessões, mais recentes primeiro."""
+    # `tool_calls` conta **PostToolUse**, não `type = 'tool_call'`.
+    #
+    # Os dois hooks de ferramenta caem no mesmo `type`: `PreToolUse` e
+    # `PostToolUse` viram ambos `tool_call`. Contar o tipo daria mais que o
+    # dobro -- medido no banco real: 42 eventos para 20 ferramentas numa sessão.
+    # E o `Pre` dispara mais de uma vez na mesma ferramenta quando ela passa
+    # pelo portão de aprovação, além de contar também a que foi recusada.
+    #
+    # `Post` é o que aconteceu: no banco ele bate 1:1 com os `tool_use_id`
+    # distintos. Onde não bate, a diferença é informação, não erro -- numa
+    # sessão deu post=19 para 20 ids, que é uma ferramenta começada e nunca
+    # concluída.
+    #
+    # Contar por `tool_use_id` distinto seria o outro caminho, e foi descartado:
+    # ele só existe no payload do Claude Code, e um harness que não o manda
+    # daria zero em silêncio, que é pior que número nenhum.
     sql = """
-        SELECT s.*, p.slug AS project_slug, p.name AS project_name
+        SELECT s.*, p.slug AS project_slug, p.name AS project_name,
+               (SELECT COUNT(*) FROM events e
+                 WHERE e.session_id = s.id
+                   -- Redundante para o resultado (`hook = PostToolUse` só
+                   -- existe em `tool_call`) e mantido de propósito: ele evita
+                   -- o `json_extract` nas linhas de session_start e message,
+                   -- que é a parte cara. Mutação confirmou que tirá-lo não
+                   -- muda resposta nenhuma -- não é guarda de correção.
+                   AND e.type = 'tool_call'
+                   AND json_extract(e.payload_json, '$.hook') = 'PostToolUse'
+               ) AS tool_calls
         FROM sessions s LEFT JOIN projects p ON p.id = s.project_id
         WHERE 1 = 1
     """
@@ -117,6 +143,7 @@ async def listing(
             "tokens_in": row["tokens_in"],
             "tokens_out": row["tokens_out"],
             "cost_brl": row["cost_brl"],
+            "tool_calls": row["tool_calls"],
             "pid": row["pid"],
             "project": (
                 {"id": row["project_id"], "slug": row["project_slug"], "name": row["project_name"]}

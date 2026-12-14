@@ -77,7 +77,7 @@ Cada fatia é `{estado: 'carregando'|'pronto'|'vazio'|'erro', em: <timestamp>, e
 | `custo` | `{hoje_brl, orcamento_brl, usd_brl, total_brl, entradas[]}` | `GET /api/overview` + `GET /api/costs` |
 | `servidor` | `{host, port, exposed}` | `GET /api/overview` |
 | `projetos` | `[{id, slug, name, path, remote, branch, autonomy}]` | `GET /api/projects` |
-| `sessoes` | `[{id, project_id, harness, status, mode, branch, started_at, task}]` | `GET /api/sessions` |
+| `sessoes` | `[{id, project_id, harness, status, mode, branch, started_at, task, tool_calls}]` | `GET /api/sessions` |
 | `eventos` | `[{id, at, type, session_id, project_id, harness, payload}]` | `GET /api/events` + `/ws` |
 | `handoffs` | `[{id, status, title, session_id, project_id, created_at}]` | `GET /api/handoffs` |
 | `aprovacoes` | `[{id, session_id, command, status, created_at}]` | `GET /api/agent/approvals` |
@@ -98,6 +98,21 @@ lugar nenhum — vale registrar, porque é onde o protótipo inventava:
 - **Uso de contexto não existe.** `sessions` tem `tokens_in`/`tokens_out`, e nada
   que diga quanto da janela do modelo está ocupado. O protótipo mostrava uma barra cheia e "61%" por sessão: era invenção. Enquanto o daemon não medir isso, a
   coluna CONTEXTO mostra traço.
+
+  E mesmo `tokens_in`/`tokens_out` **só são preenchidos em sessão do
+  lea-agent** (`lea/agent.py`), porque é a única que fala com a API e vê o
+  `usage` da resposta. Claude Code, Codex e agy não expõem uso ao hook: em
+  sessão de CLI as duas colunas são zero, sempre. Não é defeito, é o que o
+  harness entrega.
+
+- **`tool_calls` conta `PostToolUse`, não `type = 'tool_call'`.** Os dois hooks
+  de ferramenta caem no mesmo tipo, então contar o tipo dá mais que o dobro —
+  medido no banco real: 42 eventos para 20 ferramentas. O `Pre` ainda dispara
+  duas vezes na mesma ferramenta quando ela passa pelo portão de aprovação, e
+  conta também a recusada. `Post` é o que de fato aconteceu. Contar
+  `tool_use_id` distinto seria o outro caminho e foi descartado: esse campo só
+  existe no payload do Claude Code, e um harness que não o manda daria zero em
+  silêncio.
 
 O nome da fatia é o contrato. O mapeador de tela **não conhece rota nenhuma** —
 se uma rota mudar de forma, muda a normalização na loja e nenhuma tela quebra.

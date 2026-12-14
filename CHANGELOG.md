@@ -29,6 +29,23 @@ Enquanto o LEA não tem release, cada entrada é uma fase da especificação.
   problema**, porque rodar `lea daemon` num tmux ou dentro de container é modo
   legítimo.
 
+### Ferramentas concluídas por sessão
+
+- **Em sessão de CLI a linha de meta estava inteira em traço.**
+  `tokens_in`/`tokens_out` só são preenchidos em sessão do lea-agent, que é a
+  única que fala com a API e vê o `usage`; Claude Code, Codex e agy não expõem
+  uso ao hook. Ferramentas concluídas é o único número que o daemon tem sobre
+  uma sessão de CLI, e já estava no banco sem rota. Agora `GET /api/sessions`
+  devolve `tool_calls`, e a tela mostra "20 ferramentas".
+- **Conta `PostToolUse`, e não `type = 'tool_call'`.** Os dois hooks de
+  ferramenta caem no mesmo tipo: contar o tipo daria mais que o dobro — medido
+  no banco real antes de escrever a consulta, 42 eventos para 20 ferramentas
+  numa sessão. O `Pre` ainda dispara duas vezes na mesma ferramenta quando ela
+  passa pelo portão de aprovação, e conta também a que foi recusada.
+- Contar `tool_use_id` distinto era o outro caminho e foi descartado: o campo só
+  existe no payload do Claude Code, e um harness que não o manda daria zero em
+  silêncio — pior que número nenhum. Há teste para esse caso.
+
 ### O processo volta a terminar: a conexão vazada
 
 - **`db.connect()` não fechava a conexão quando a migração falhava.**

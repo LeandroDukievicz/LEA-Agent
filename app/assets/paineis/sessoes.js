@@ -94,7 +94,12 @@
 
     var sessions = visiveis.map(function (s) {
       var tokens = Number(s.tokens_in || 0) + Number(s.tokens_out || 0);
+      // `tokens` só existe em sessão do lea-agent: os CLIs não expõem uso.
+      // Em sessão de CLI a linha inteira ficava em traço, e ferramentas
+      // concluídas é o único número que o daemon tem sobre ela.
+      var ferramentas = Number(s.tool_calls || 0);
       var meta = [
+        ferramentas ? u.num(ferramentas) + (ferramentas === 1 ? ' ferramenta' : ' ferramentas') : null,
         tokens ? u.num(tokens) + ' tokens' : null,
         s.cost_brl ? u.brl(s.cost_brl) : null,
         s.branch ? '⎇ ' + s.branch : null,

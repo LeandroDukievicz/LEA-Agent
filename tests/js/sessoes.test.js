@@ -235,4 +235,30 @@ teste('handoff mostra título de uma linha, origem, projeto e traços onde falta
   assert.equal(b.pages, 'sem páginas citadas');
 });
 
+teste('ferramentas concluídas entram na meta da sessão de CLI', () => {
+  // Em sessão de CLI a meta ficava inteira em traço: tokens só existem em
+  // sessão do lea-agent. Ferramentas concluídas é o único número que o daemon
+  // tem sobre uma sessão de CLI, e ele vem do PostToolUse -- contar o
+  // `type = 'tool_call'` daria mais que o dobro, porque o PreToolUse cai no
+  // mesmo tipo.
+  const estado = Object.assign({}, ESTADO, {
+    sessoes: f('pronto', [
+      {id: 's-f1', harness: 'codex', status: 'ended', started_at: '2026-12-13T15:00:00Z',
+       ended_at: '2026-12-13T15:30:00Z', task: 'rodar', tool_calls: 20,
+       tokens_in: 0, tokens_out: 0, cost_brl: 0},
+      {id: 's-f2', harness: 'codex', status: 'ended', started_at: '2026-12-13T14:00:00Z',
+       ended_at: '2026-12-13T14:30:00Z', task: 'rodar', tool_calls: 1,
+       tokens_in: 0, tokens_out: 0, cost_brl: 0},
+      {id: 's-f3', harness: 'codex', status: 'ended', started_at: '2026-12-13T13:00:00Z',
+       ended_at: '2026-12-13T13:30:00Z', task: 'rodar', tool_calls: 0,
+       tokens_in: 0, tokens_out: 0, cost_brl: 0}
+    ])
+  });
+  const v = mapa(estado);
+  const porId = (id) => v.sessions.find((x) => x.id === id);
+  assert.match(porId('s-f1').meta, /20 ferramentas/);
+  assert.match(porId('s-f2').meta, /\b1 ferramenta\b/, 'uma só não vira "1 ferramentas"');
+  assert.equal(porId('s-f3').meta, '—', 'zero ferramenta não vira "0 ferramentas"');
+});
+
 console.log('\n' + feitos + ' testes de Histórico & Handoffs');
