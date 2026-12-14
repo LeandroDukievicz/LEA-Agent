@@ -5,6 +5,39 @@ Enquanto o LEA não tem release, cada entrada é uma fase da especificação.
 
 ## [Não publicado]
 
+### O daemon enxerga os agentes de novo (regressão do serviço)
+
+- **Rodando pelo serviço do systemd, `GET /api/harnesses` respondia
+  `installed: false · hooks: missing · mcp: missing` para Claude Code e Codex
+  instalados e funcionando.** O `systemd --user` recebe o `PATH` do PAM, que tem
+  `~/.local/bin` mas não o diretório do `nvm` — quem escreve isso é o `.bashrc`,
+  lido só por shell interativo. A tela CANAIS & AGENTES mostrava a integração
+  inteira como ausente, e o lançamento recusava os dois com "não está instalado
+  nesta máquina". Quem iniciava o daemon mudava a resposta do LEA sobre o que
+  existe na máquina.
+- **Não foi resolvido fixando `PATH` na unidade**, que envelhece em silêncio no
+  próximo `nvm install`. `find_binary` procura no `PATH` e, só quando não acha
+  nada lá, nos diretórios onde essas ferramentas de fato se instalam
+  (`~/.local/bin`, `~/.bun/bin`, `~/.nvm/versions/node/*/bin`, `fnm`, `mise`,
+  `asdf`, `volta`, `/opt/homebrew/bin`). O `PATH` vem primeiro de propósito: a
+  busca extra conserta o daemon sem shell, ela não escolhe instalação por
+  ninguém. Entre versões do Node vale a mais nova por ordem **numérica** —
+  alfabética poria `v9` na frente de `v24`.
+- **Detectar e executar não podiam discordar.** A detecção já procurava fora do
+  `PATH`, mas `launch_cmd` e a instalação do MCP passavam o nome puro para o
+  `execvp`, que só olha o `PATH`: o daemon *via* o agente e falhava ao usá-lo,
+  com o `FileNotFoundError` virando "mcp add falhou". Agora todo `exec` usa o
+  caminho encontrado.
+- **O marcador dos nossos hooks parava de ser reconhecido.** `lea_binary()` caía
+  em `<python> -m lea` quando o `PATH` não tinha o `bin` do venv, e o marcador é
+  o primeiro token desse comando: os hooks instalados como `.../bin/lea`
+  deixavam de ser nossos, a saúde acusava hook "apontando para outro lugar" e a
+  instalação reescrevia a config do usuário — dependendo só de quem tinha
+  iniciado o daemon. Agora o irmão do interpretador em execução vem antes do
+  `PATH`: é literalmente o mesmo LEA que está rodando.
+- O mesmo conserto vale para os backends de CLI do lea-agent, que recusavam
+  `claude`/`codex` com "requer '<x>' instalado e disponível no PATH".
+
 ### O sistema passa a conhecer o LEA (Fase 7)
 
 - **`lea install`** escreve três arquivos no escopo do usuário, sem `sudo`:

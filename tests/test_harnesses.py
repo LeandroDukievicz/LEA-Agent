@@ -318,3 +318,170 @@ def test_todo_evento_tem_nome_de_confianca_no_codex() -> None:
     """
     faltando = [event for event in LEA_HOOK_EVENTS if event not in TRUST_EVENT_NAMES]
     assert not faltando, f"sem nome de confiança: {faltando}"
+
+
+# ── onde o harness mora ──────────────────────────────────────────────────────
+#
+# Rodando como serviço do systemd, o daemon não herda o PATH do shell de login:
+# o `systemd --user` recebe o PATH do PAM, que não tem o diretório do `nvm`
+# (quem escreve isso é o `.bashrc`, lido só por shell interativo). Na máquina
+# onde isto foi escrito, `GET /api/harnesses` respondia `installed: false,
+# hooks: missing, mcp: missing` para Claude Code e Codex **instalados e
+# funcionando** -- e a tela CANAIS mostrava os dois como ausentes. Quem iniciava
+# o daemon mudava a resposta do LEA sobre o que existe na máquina.
+
+
+def _executavel(caminho: Path) -> Path:
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    caminho.write_text("#!/bin/sh\nexit 0\n")
+    caminho.chmod(0o755)
+    return caminho
+
+
+def test_acha_no_path_quando_esta_no_path(tmp_path: Path, monkeypatch) -> None:
+    """Controle: sem isto, os testes abaixo passariam com a busca quebrada."""
+    from lea.harnesses.base import find_binary
+
+    alvo = _executavel(tmp_path / "path" / "claude")
+    monkeypatch.setenv("PATH", str(alvo.parent))
+    monkeypatch.setenv("HOME", str(tmp_path / "home-vazia"))
+    assert find_binary("claude") == str(alvo)
+
+
+def test_acha_no_nvm_com_o_path_do_systemd(tmp_path: Path, monkeypatch) -> None:
+    """O caso real: PATH sem o nvm, binário instalado no nvm."""
+    from lea.harnesses.base import find_binary
+
+    alvo = _executavel(tmp_path / ".nvm" / "versions" / "node" / "v24.15.0" / "bin" / "claude")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(_vazio(tmp_path)))
+    assert find_binary("claude") == str(alvo)
+
+
+def _vazio(tmp_path: Path) -> Path:
+    vazio = tmp_path / "path-vazio"
+    vazio.mkdir(exist_ok=True)
+    return vazio
+
+
+def test_o_path_vence_a_busca_extra(tmp_path: Path, monkeypatch) -> None:
+    """A busca extra conserta o daemon sem shell; ela não escolhe por ninguém.
+
+    Com duas instalações, quem manda é a que o usuário pôs no PATH.
+    """
+    from lea.harnesses.base import find_binary
+
+    doPath = _executavel(tmp_path / "path" / "claude")
+    _executavel(tmp_path / ".local" / "bin" / "claude")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(doPath.parent))
+    assert find_binary("claude") == str(doPath)
+
+
+def test_entre_versoes_do_node_vale_a_mais_nova(tmp_path: Path, monkeypatch) -> None:
+    """Ordem alfabética põe `v9` na frente de `v24`.
+
+    Sem chave numérica o LEA relataria a versão de um Node velho que o usuário
+    nem usa mais -- e lançaria a sessão com ela.
+    """
+    from lea.harnesses.base import find_binary
+
+    _executavel(tmp_path / ".nvm" / "versions" / "node" / "v9.1.0" / "bin" / "codex")
+    nova = _executavel(tmp_path / ".nvm" / "versions" / "node" / "v24.15.0" / "bin" / "codex")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(_vazio(tmp_path)))
+    assert find_binary("codex") == str(nova)
+
+
+def test_arquivo_sem_permissao_de_execucao_nao_conta(tmp_path: Path, monkeypatch) -> None:
+    """Existir não é poder rodar: o `exec` falharia depois, longe daqui."""
+    from lea.harnesses.base import find_binary
+
+    quebrado = tmp_path / ".local" / "bin" / "claude"
+    quebrado.parent.mkdir(parents=True)
+    quebrado.write_text("#!/bin/sh\n")
+    quebrado.chmod(0o644)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(_vazio(tmp_path)))
+    assert find_binary("claude") is None
+
+
+def test_diretorio_com_o_nome_do_binario_nao_conta(tmp_path: Path, monkeypatch) -> None:
+    from lea.harnesses.base import find_binary
+
+    (tmp_path / ".local" / "bin" / "claude").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(_vazio(tmp_path)))
+    assert find_binary("claude") is None
+
+
+def test_o_que_nao_esta_em_lugar_nenhum_continua_none(tmp_path: Path, monkeypatch) -> None:
+    from lea.harnesses.base import find_binary
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(_vazio(tmp_path)))
+    assert find_binary("harness-que-nao-existe") is None
+
+
+@pytest.mark.parametrize("harness_id", ["claude-code", "codex", "agy"])
+def test_detectar_e_executar_nao_podem_discordar(
+    harness_id: str, tmp_path: Path, monkeypatch
+) -> None:
+    """O defeito irmão: a detecção procurava fora do PATH, o `exec` não.
+
+    `launch_cmd` e a instalação do MCP passavam o nome puro para o `execvp`, que
+    só olha o PATH. O daemon *via* o Claude Code na tela e mesmo assim falhava
+    ao abrir a sessão -- com `FileNotFoundError` dentro de um `except` que vira
+    "mcp add falhou".
+    """
+    from lea import harnesses
+
+    harness = harnesses.get(harness_id)
+    assert harness is not None
+    alvo = _executavel(tmp_path / ".local" / "bin" / harness.binary_name)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(_vazio(tmp_path)))
+
+    assert harness.binary_path() == str(alvo)
+    assert harness.launch_cmd(task="tarefa")[0] == str(alvo)
+
+
+def test_sem_achar_o_binario_o_comando_fica_com_o_nome_puro(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Melhor "claude: not found" do `exec` do que um caminho inventado."""
+    from lea.harnesses.claude_code import ClaudeCode as CC
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(_vazio(tmp_path)))
+    assert CC().binary_path() == "claude"
+
+
+def test_lea_binary_prefere_o_irmao_do_interpretador(tmp_path: Path, monkeypatch) -> None:
+    """O marcador dos nossos hooks é o primeiro token deste comando.
+
+    Rodando como serviço, o PATH não tem o `bin` do venv: o comando virava
+    `<python> -m lea` e os hooks já instalados como `.../bin/lea` deixavam de
+    ser reconhecidos como nossos. A saúde acusava hook "apontando para outro
+    lugar" e a instalação reescrevia a config do usuário -- dependendo só de
+    quem tinha iniciado o daemon.
+    """
+    from lea import harnesses
+
+    venv = tmp_path / "venv" / "bin"
+    _executavel(venv / "lea")
+    monkeypatch.setattr("sys.executable", str(venv / "python"))
+    monkeypatch.setenv("PATH", str(_vazio(tmp_path)))
+    assert harnesses.lea_binary() == str(venv / "lea")
+    assert harnesses.hook_command().split()[0] == str(venv / "lea")
+
+
+def test_sem_irmao_nem_path_o_lea_binary_cai_no_modulo(tmp_path: Path, monkeypatch) -> None:
+    from lea import harnesses
+
+    solitario = tmp_path / "solo" / "bin" / "python"
+    solitario.parent.mkdir(parents=True)
+    solitario.write_text("")
+    monkeypatch.setattr("sys.executable", str(solitario))
+    monkeypatch.setenv("PATH", str(_vazio(tmp_path)))
+    assert harnesses.lea_binary().endswith(" -m lea")

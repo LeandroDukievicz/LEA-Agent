@@ -250,6 +250,16 @@ Validar de onde o serviço vai rodar é a única checagem que vale.
 usuário do systemd não herda o ambiente do shell; sem isso, perfil separado
 daria um serviço servindo `~/.lea` enquanto o CLI fala com outro diretório.
 
+**O serviço não herda o `PATH` do seu shell.** O `systemd --user` recebe o
+ambiente do PAM: tem `~/.local/bin`, não tem o diretório do `nvm` — quem escreve
+isso é o `.bashrc`, lido só por shell interativo. Com o daemon subindo pelo
+serviço, `GET /api/harnesses` passou a responder `installed: false` para Claude
+Code e Codex instalados, e a instalação do MCP e o `launch_cmd` passavam o nome
+puro para o `execvp`, que só olha o `PATH`. Fixar um `PATH` na unidade não
+resolve: envelhece em silêncio no próximo `nvm install`. Quem resolve é
+`find_binary` (`lea/harnesses/base.py`), que procura no `PATH` e, só então, nos
+diretórios onde essas ferramentas se instalam de fato.
+
 **Desligar é parte do contrato.** Um daemon gerenciado pelo sistema precisa sair
 quando mandam sair, senão todo `restart` termina em SIGKILL e o `lifespan` nunca
 roda. Isto obrigou a consertar um defeito que a suíte inteira não via: o `/ws`
@@ -266,6 +276,13 @@ app **pela leitura**. Ver `docs/painel.md`.
   existe.
 - **Escrita em config de terceiro faz backup e merge.** Nunca sobrescreve.
 - **O hook nunca derruba a sessão do agente.** Daemon fora do ar = sai 0.
+- **O daemon responde o mesmo sobre a máquina, quem quer que o tenha iniciado.**
+  Resposta que muda conforme o processo pai — `PATH` herdado, diretório de
+  trabalho, ambiente de login — é resposta errada em metade dos casos, e a
+  metade errada é justamente a de produção, onde ninguém está olhando.
+- **Detectar e executar não podem discordar.** Quem procura o executável fora do
+  `PATH` tem que entregar o caminho encontrado a quem vai executá-lo; senão o
+  daemon mostra o agente na tela e falha ao abri-lo.
 - **Quem abre um WebSocket também lê dele.** Handler que só escreve não
   percebe o cliente sumindo nem o desligamento do servidor, e prende o
   processo inteiro: o uvicorn espera a conexão terminar antes de sair.

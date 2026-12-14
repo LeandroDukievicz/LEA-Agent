@@ -156,7 +156,7 @@ class Codex(Harness):
             return
 
         code, _, err = await _run(
-            self.binary_name, "mcp", "add", MCP_NAME, "--", *mcp_command
+            self.binary_path(), "mcp", "add", MCP_NAME, "--", *mcp_command
         )
         if code == 0:
             report.changed.append(f"mcp {MCP_NAME}")
@@ -252,7 +252,7 @@ class Codex(Harness):
     # ── execução ─────────────────────────────────────────────────────────
 
     def launch_cmd(self, *, task: str | None = None) -> list[str]:
-        cmd = [self.binary_name]
+        cmd = [self.binary_path()]
         if task:
             cmd.append(task)
         return cmd

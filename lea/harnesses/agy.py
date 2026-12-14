@@ -103,7 +103,7 @@ class Agy(Harness):
             return
 
         code, _, err = await _run(
-            self.binary_name, "mcp", "add", "--type", "stdio", MCP_NAME, *mcp_command
+            self.binary_path(), "mcp", "add", "--type", "stdio", MCP_NAME, *mcp_command
         )
         if code == 0:
             report.changed.append(f"mcp {MCP_NAME}")
@@ -111,7 +111,7 @@ class Agy(Harness):
             report.problems.append(f"agy mcp add falhou: {err.strip()[:200]}")
 
     async def _mcp_registered(self) -> bool:
-        code, out, _ = await _run(self.binary_name, "mcp", "list")
+        code, out, _ = await _run(self.binary_path(), "mcp", "list")
         return code == 0 and MCP_NAME in out
 
     # ── saúde ────────────────────────────────────────────────────────────
@@ -147,7 +147,7 @@ class Agy(Harness):
         a sessão; sem ele, um prompt posicional cairia no modo de impressão e
         o terminal fecharia no fim do turno.
         """
-        cmd = [self.binary_name]
+        cmd = [self.binary_path()]
         if task:
             cmd += ["--prompt-interactive", task]
         return cmd

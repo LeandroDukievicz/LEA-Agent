@@ -139,6 +139,24 @@ funciona enquanto você está dentro do checkout e falha no boot, onde o
 diretório de trabalho é `/`. Por isso o comando **roda o candidato a partir de
 `/`** antes de escrever a unidade, em vez de só conferir se o arquivo existe.
 
+**O serviço não herda o `PATH` do seu shell.** O `systemd --user` recebe o
+ambiente do PAM, não do login: ele tem `~/.local/bin`, mas não tem o diretório
+do `nvm` — quem escreve isso é o `.bashrc`, lido só por shell interativo. Como
+`claude` e `codex` costumam vir por `npm -g`, o daemon rodando pelo serviço
+respondia `installed: false · hooks: missing · mcp: missing` para dois agentes
+**instalados e funcionando**, e a tela CANAIS & AGENTES mostrava os dois como
+ausentes. Quem iniciava o daemon mudava a resposta do LEA sobre o que existe na
+máquina.
+
+A correção não foi fixar um `PATH` na unidade — isso envelhece em silêncio no
+próximo `nvm install`. O LEA procura o executável no `PATH` e, só quando não
+acha nada lá, nos diretórios onde essas ferramentas de fato se instalam
+(`~/.local/bin`, `~/.bun/bin`, `~/.nvm/versions/node/*/bin`, `fnm`, `mise`,
+`asdf`, `volta`…). Entre várias versões do Node vale a mais nova, por ordem
+numérica — alfabética poria `v9` na frente de `v24`. Nada disso é adivinhação:
+ou o arquivo existe e é executável, ou não entra na conta, e o que o LEA relata
+é o caminho que ele de fato encontrou.
+
 ## Agentes de código
 
 ```

@@ -126,7 +126,7 @@ class ClaudeCode(Harness):
         # `--scope user` deixa a memória disponível em todo projeto, que é o
         # ponto do LEA: a wiki é compartilhada, não por repositório.
         code, _, err = await _run(
-            self.binary_name, "mcp", "add", "--scope", "user", MCP_NAME, "--", *mcp_command
+            self.binary_path(), "mcp", "add", "--scope", "user", MCP_NAME, "--", *mcp_command
         )
         if code == 0:
             report.changed.append(f"mcp {MCP_NAME}")
@@ -134,7 +134,7 @@ class ClaudeCode(Harness):
             report.problems.append(f"claude mcp add falhou: {err.strip()[:200]}")
 
     async def _mcp_registered(self) -> bool:
-        code, out, _ = await _run(self.binary_name, "mcp", "get", MCP_NAME)
+        code, out, _ = await _run(self.binary_path(), "mcp", "get", MCP_NAME)
         return code == 0 and MCP_NAME in out
 
     # ── saúde ────────────────────────────────────────────────────────────
@@ -199,7 +199,7 @@ class ClaudeCode(Harness):
         A tarefa vai como prompt inicial. O Claude Code aceita um prompt
         posicional e segue interativo a partir dele.
         """
-        cmd = [self.binary_name]
+        cmd = [self.binary_path()]
         if task:
             cmd.append(task)
         return cmd

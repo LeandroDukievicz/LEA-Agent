@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -62,6 +63,18 @@ def lea_binary() -> str:
     instalado (checkout de desenvolvimento), caímos para
     ``<python> -m lea``, que funciona igual.
     """
+    # O irmão do interpretador que está rodando vem ANTES do ``PATH``: é
+    # literalmente o mesmo LEA que está executando agora. Importa porque o
+    # marcador dos nossos hooks é o primeiro token deste comando -- rodando
+    # como serviço, o ``PATH`` não tem o ``bin`` do venv, o comando virava
+    # ``<python> -m lea`` e os hooks já instalados como ``.../bin/lea``
+    # deixavam de ser reconhecidos como nossos. A saúde acusava hook "apontando
+    # para outro lugar" e a instalação reescrevia a config -- dependendo só de
+    # quem tinha iniciado o daemon.
+    vizinho = Path(sys.executable).parent / "lea"
+    if vizinho.is_file() and os.access(vizinho, os.X_OK):
+        return str(vizinho.resolve())
+
     found = shutil.which("lea")
     if found:
         return str(Path(found).resolve())

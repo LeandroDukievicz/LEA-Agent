@@ -8,7 +8,6 @@ import logging
 import os
 import secrets
 import shlex
-import shutil
 import signal
 import tempfile
 import time
@@ -20,6 +19,7 @@ import aiosqlite
 
 from lea import aimemory, costs as cost_tracker, events, skills
 from lea.config import Config
+from lea.harnesses.base import find_binary
 from lea.llm import split_model
 from lea.memory import Memory
 from lea.security import injection
@@ -154,8 +154,11 @@ class AgentService:
                 raise AgentError("backend anthropic-api precisa de ANTHROPIC_API_KEY e de um modelo Anthropic")
         else:
             binary = _CLI_BINARIES[backend]
-            if shutil.which(binary) is None:
-                raise AgentError(f"backend {backend} requer '{binary}' instalado e disponível no PATH")
+            # `find_binary`, não `shutil.which`: rodando como serviço do systemd
+            # o daemon não herda o PATH do shell de login, e recusaria um
+            # backend que está instalado. Ver `lea/harnesses/base.py`.
+            if find_binary(binary) is None:
+                raise AgentError(f"backend {backend} requer '{binary}' instalado e encontrável")
 
         async with self.conn.execute(
             "SELECT id, slug, path, allow_autonomous, max_duration_min, "
@@ -602,9 +605,9 @@ class AgentService:
             instructions = _system_prompt(project_slug, selection, skill, self.config.agent.persona)
             policy = _cli_execution_policy(root, approval_patterns)
             prompt = _cli_prompt(task, instructions, policy) if backend == "codex" else task
-            executable = shutil.which(_CLI_BINARIES[backend])
+            executable = find_binary(_CLI_BINARIES[backend])
             if executable is None:
-                raise AgentError(f"backend {backend} requer '{_CLI_BINARIES[backend]}' instalado e disponível no PATH")
+                raise AgentError(f"backend {backend} requer '{_CLI_BINARIES[backend]}' instalado e encontrável")
 
             if backend == "codex":
                 codex_rules_file = _write_codex_rules(approval_patterns)

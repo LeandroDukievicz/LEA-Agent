@@ -14,6 +14,8 @@ quebrado a instalação do usuário em silêncio. Por isso toda escrita de confi
 
 from __future__ import annotations
 
+import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from enum import Enum
@@ -134,6 +136,22 @@ class Harness(Protocol):
     id: str
     code: str
     name: str
+    #: Nome do executável no PATH (``claude``, ``codex``, ``agy``).
+    binary_name: str
+
+    def binary_path(self) -> str:
+        """Caminho para *executar* o harness.
+
+        Absoluto quando achamos o executável; o nome puro quando não achamos,
+        porque aí a mensagem de erro do ``exec`` ("claude: not found") diz mais
+        que um caminho inventado.
+
+        Existe porque ``detect`` e ``exec`` não podiam discordar: a detecção já
+        procurava fora do ``PATH``, mas quem instalava o MCP e quem abria a
+        sessão passava o nome puro para o ``execvp`` -- que só olha o ``PATH``.
+        O daemon então *via* o Claude Code e mesmo assim falhava ao usá-lo.
+        """
+        return find_binary(self.binary_name) or self.binary_name
 
     def detect(self) -> HarnessInfo | None:
         """Informação da instalação local, ou ``None`` se não estiver aqui."""
@@ -152,11 +170,87 @@ class Harness(Protocol):
         ...
 
 
+#: Diretórios de instalação que um serviço do systemd **não** herda.
+#:
+#: O ``PATH`` de um ``systemd --user`` vem do PAM, não do shell. Ele tem
+#: ``~/.local/bin``, mas não tem o diretório do ``nvm``, porque quem escreve
+#: isso é o ``.bashrc`` -- lido só por shell interativo. O sintoma é silencioso
+#: e mentiroso: com o daemon rodando pelo serviço, ``/api/harnesses`` respondia
+#: "não encontrado no PATH" para Claude Code e Codex **instalados**, e o painel
+#: mostrava os dois como ausentes. Quem iniciava o daemon mudava a resposta do
+#: LEA sobre o que existe na máquina.
+#:
+#: Procurar aqui não inventa nada: ou o arquivo existe e é executável, ou não
+#: entra na conta. O que o LEA relata é o caminho que ele de fato encontrou.
+_DIRETORIOS_FIXOS: tuple[str, ...] = (
+    ".local/bin",
+    "bin",
+    ".bun/bin",
+    ".deno/bin",
+    ".cargo/bin",
+    ".volta/bin",
+    ".npm-global/bin",
+    ".yarn/bin",
+)
+
+#: Gerenciador de versão do Node versiona o diretório, então o caminho só
+#: aparece com glob.
+_DIRETORIOS_VERSIONADOS: tuple[str, ...] = (
+    ".nvm/versions/node/*/bin",
+    ".fnm/node-versions/*/installation/bin",
+    ".local/share/fnm/node-versions/*/installation/bin",
+    ".local/share/mise/installs/node/*/bin",
+    ".asdf/installs/nodejs/*/bin",
+)
+
+#: Diretórios fora do ``$HOME`` que um serviço pode não ter no PATH.
+_DIRETORIOS_DO_SISTEMA: tuple[str, ...] = ("/usr/local/bin", "/opt/homebrew/bin")
+
+_VERSAO = re.compile(r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$")
+
+
+def _chave_de_versao(caminho: Path) -> tuple[int, ...]:
+    """Ordena ``v24.15.0`` **depois** de ``v9.1.0``, não antes.
+
+    Ordem alfabética põe ``v9`` na frente de ``v24``, e aí o LEA relataria a
+    versão de um Node velho que o usuário nem usa mais. A versão não está sempre
+    no mesmo nível (``node/v24.15.0/bin`` no nvm, ``v20.0.0/installation/bin``
+    no fnm), então vale o último componente do caminho que pareça versão.
+    """
+    for parte in reversed(caminho.parts):
+        achado = _VERSAO.match(parte)
+        if achado:
+            return tuple(int(grupo or 0) for grupo in achado.groups())
+    return (0, 0, 0)
+
+
+def search_dirs() -> list[Path]:
+    """Onde procurar além do ``PATH``, na ordem em que um login olharia."""
+    home = Path.home()
+    versionados = sorted(
+        (caminho for padrao in _DIRETORIOS_VERSIONADOS for caminho in home.glob(padrao)),
+        key=_chave_de_versao,
+        reverse=True,
+    )
+    return [
+        *(home / sufixo for sufixo in _DIRETORIOS_FIXOS),
+        *versionados,
+        *(Path(caminho) for caminho in _DIRETORIOS_DO_SISTEMA),
+    ]
+
+
 def find_binary(name: str) -> str | None:
     """Caminho absoluto do executável, ou ``None``.
 
     Absoluto de propósito: o comando vai para dentro da config de outra
     ferramenta, que pode rodar com um ``PATH`` diferente do nosso.
+
+    O ``PATH`` vem primeiro: se o usuário escolheu uma instalação, é essa. A
+    busca extra só entra quando o ``PATH`` não tem nada -- ela corrige o daemon
+    iniciado sem shell de login, não substitui a escolha de ninguém.
     """
     found = shutil.which(name)
+    if found is None:
+        extras = os.pathsep.join(str(caminho) for caminho in search_dirs())
+        found = shutil.which(name, path=extras)
     return str(Path(found).resolve()) if found else None
