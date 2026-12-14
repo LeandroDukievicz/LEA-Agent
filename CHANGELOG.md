@@ -29,6 +29,24 @@ Enquanto o LEA não tem release, cada entrada é uma fase da especificação.
   problema**, porque rodar `lea daemon` num tmux ou dentro de container é modo
   legítimo.
 
+### O processo volta a terminar: a conexão vazada
+
+- **`db.connect()` não fechava a conexão quando a migração falhava.**
+  `aiosqlite.Connection` é uma `Thread` não-daemon, então o interpretador
+  esperava por ela para sempre. Era o defeito que fazia `uv run pytest` deixar
+  de fechar: a suíte não falhava, pendurava — e pytest que não termina parece
+  teste lento, não defeito. Agora o `connect` fecha e repropaga, com
+  `except BaseException` para pegar também cancelamento e Ctrl-C.
+- Dois testes contam **threads de conexão**, não exceções: o erro sempre foi
+  propagado corretamente, o que faltava era o `close()`. E eles fecham o que
+  tiverem vazado antes de falhar — um teste sobre vazamento que pendura a suíte
+  reporta o problema como "travou", que é o disfarce que já custou horas.
+- Achado pelo caminho: o SQLite **ignora em silêncio** PRAGMA com nome ou valor
+  desconhecido — `PRAGMA journal_mode = NAO_EXISTE` passa sem erro. A primeira
+  versão do teste usava um nome inventado, não levantava nada, e vazou
+  exatamente o que existia para pegar: a suíte parou de fechar na primeira
+  execução.
+
 ### O daemon agora sai quando mandam sair
 
 - **O defeito "o daemon não sai com SIGTERM" era do `/ws`, não do

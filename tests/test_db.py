@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import threading
+import time
 from pathlib import Path
 
 import aiosqlite
@@ -107,3 +111,104 @@ async def test_recusa_banco_de_versao_futura(db_path: Path) -> None:
 async def test_integridade_limpa(db_path: Path) -> None:
     async with db.connection(db_path) as conn:
         assert await db.integrity_problems(conn) == []
+
+
+def _conexoes_vivas() -> list[aiosqlite.Connection]:
+    """As threads de conexão do aiosqlite que ainda existem no processo."""
+    return [t for t in threading.enumerate() if isinstance(t, aiosqlite.Connection)]
+
+
+async def _esperar_sumir(quantas: int, limite: float = 5.0) -> int:
+    """A thread do aiosqlite sai no seu próprio laço, com folga de 0,1s."""
+    fim = time.monotonic() + limite
+    while time.monotonic() < fim:
+        vivas = len(_conexoes_vivas())
+        if vivas <= quantas:
+            return vivas
+        await asyncio.sleep(0.05)
+    return len(_conexoes_vivas())
+
+
+@pytest.fixture
+async def sem_conexao_vazada():
+    """Fecha o que o teste tiver vazado, para a suíte ainda poder terminar.
+
+    Sem isto, um teste daqui que falhe por vazamento deixa a thread não-daemon
+    viva e o pytest não fecha: a falha chega como "a suíte travou", que é
+    exatamente o disfarce que já custou horas uma vez. Com a limpeza, a
+    asserção falha alto **e** o processo termina -- que é o que se quer de um
+    teste sobre vazamento.
+    """
+    antes = set(_conexoes_vivas())
+    yield
+    for conn in set(_conexoes_vivas()) - antes:
+        with contextlib.suppress(Exception):
+            await conn.close()
+
+
+async def test_a_conexao_do_aiosqlite_nao_e_daemon() -> None:
+    """A premissa do teste seguinte, escrita para não virar folclore.
+
+    Se um dia o aiosqlite marcar a thread como daemon, o vazamento deixa de
+    prender o processo e o teste seguinte passa a provar bem menos do que diz.
+    """
+    conn = await db.connect(Path(":memory:"))
+    try:
+        assert isinstance(conn, threading.Thread)
+        assert conn.daemon is False
+    finally:
+        await conn.close()
+
+
+async def test_migracao_que_falha_nao_deixa_conexao_viva(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch, sem_conexao_vazada: None
+) -> None:
+    """Migração que levanta tem que fechar a conexão antes de propagar.
+
+    `aiosqlite.Connection` é uma `Thread` não-daemon: conexão vazada faz o
+    interpretador esperar por ela para sempre. O sintoma não parecia defeito --
+    `uv run pytest` simplesmente deixava de fechar. A suíte não falhava,
+    pendurava, e um pytest que não termina parece um teste lento.
+
+    Por isso o teste conta threads, e não exceções: o erro sempre foi
+    propagado corretamente. O que faltava era o `close()`.
+    """
+    monkeypatch.setattr(
+        schema, "MIGRATIONS", (*schema.MIGRATIONS, ("ISTO NÃO É SQL",)), raising=True
+    )
+    monkeypatch.setattr(schema, "LATEST_VERSION", len(schema.MIGRATIONS), raising=True)
+
+    antes = len(_conexoes_vivas())
+    with pytest.raises(aiosqlite.Error):
+        conn = await db.connect(db_path)
+        # Chegar aqui é o defeito de volta. Fechar antes de deixar o
+        # `pytest.raises` falhar é o que impede este teste de pendurar a
+        # suíte inteira em vez de reportar o problema.
+        await conn.close()
+    assert await _esperar_sumir(antes) == antes
+
+
+async def test_pragma_que_falha_tambem_fecha(
+    db_path: Path, monkeypatch: pytest.MonkeyPatch, sem_conexao_vazada: None
+) -> None:
+    """O mesmo buraco existia antes da migração, nos PRAGMAs.
+
+    Vale testar separado porque é outro ponto de saída dentro do mesmo `try`:
+    uma refatoração que movesse só o `migrate` para dentro dele deixaria este
+    caminho vazando de novo, e nenhum outro teste reclamaria.
+    """
+    # Nome ou valor desconhecido o SQLite **ignora em silêncio** -- conferido:
+    # `PRAGMA isto_nao_existe = 1` e `PRAGMA journal_mode = NAO_EXISTE` passam
+    # sem erro. Só erro de sintaxe levanta. A primeira versão deste teste usava
+    # um nome inventado, não levantava nada, e aí `db.connect` devolvia a
+    # conexão viva que ninguém fechava: o teste vazou exatamente o que ele
+    # existe para pegar, e a suíte inteira parou de fechar.
+    monkeypatch.setattr(db, "_PRAGMAS", ("PRAGMA isto nao e sql",), raising=True)
+    antes = len(_conexoes_vivas())
+    with pytest.raises(aiosqlite.Error):
+        conn = await db.connect(db_path)
+        # Chegar aqui é o defeito de volta. Fechar antes de deixar o
+        # `pytest.raises` falhar é o que impede este teste de pendurar a
+        # suíte inteira em vez de reportar o problema.
+        await conn.close()
+    assert await _esperar_sumir(antes) == antes

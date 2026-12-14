@@ -8,6 +8,7 @@ num lugar é mais simples e mais rápido que disputar lock e tratar
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -43,10 +44,28 @@ async def connect(path: Path | None = None) -> aiosqlite.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
     conn = await aiosqlite.connect(db_path)
-    conn.row_factory = aiosqlite.Row
-    for pragma in _PRAGMAS:
-        await conn.execute(pragma)
-    await migrate(conn)
+    try:
+        conn.row_factory = aiosqlite.Row
+        for pragma in _PRAGMAS:
+            await conn.execute(pragma)
+        await migrate(conn)
+    except BaseException:
+        # Sem isto, migração que levanta deixa a conexão aberta -- e
+        # `aiosqlite.Connection` é uma `Thread` **não-daemon**, então o
+        # interpretador fica esperando por ela e o processo nunca termina.
+        #
+        # O sintoma não parece defeito nenhum: `uv run pytest` deixava de
+        # fechar. A suíte não falhava, pendurava. Um pytest que não termina
+        # parece um teste lento, e foi assim que isto custou horas.
+        #
+        # `BaseException` de propósito: cancelamento e Ctrl-C prendem a thread
+        # do mesmo jeito que um erro, e são justamente os casos em que ninguém
+        # está olhando. O `close()` do aiosqlite marca a thread para sair no
+        # seu `finally`, então ela morre mesmo se o próprio close for
+        # interrompido.
+        with contextlib.suppress(Exception):
+            await conn.close()
+        raise
     return conn
 
 

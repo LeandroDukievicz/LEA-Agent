@@ -197,16 +197,31 @@ a borda real.
 
 ## Dois defeitos pré-existentes que esta ligação revelou
 
-Ficam registrados porque custaram horas de diagnóstico. O primeiro continua
-aberto; o segundo foi diagnosticado e consertado na Fase 7, e **a causa que
-estava escrita aqui era a errada**.
+Ficam registrados porque custaram horas de diagnóstico. Os dois foram
+consertados na Fase 7 — e no segundo **a causa que estava escrita aqui era a
+errada**.
 
-- **`lea/db/session.py:connect()` vaza a conexão quando a migração falha.**
-  (Aberto.) `aiosqlite.Connection` é uma `Thread` **não-daemon**, e
-  `migrate(conn)` roda depois do `connect` sem `try/finally`. Migração que
-  levanta deixa a thread viva e o processo **não termina**. Foi isto que fez
-  `uv run pytest` parar de fechar: a suíte não falhava, pendurava — e um pytest
-  que não termina parece um teste lento, não um defeito.
+- **~~`lea/db/session.py:connect()` vaza a conexão quando a migração falha.~~**
+  (Consertado.) `aiosqlite.Connection` é uma `Thread` **não-daemon**, e
+  `migrate(conn)` rodava depois do `connect` sem `try/finally`. Migração que
+  levantasse deixava a thread viva e o processo **não terminava**. Foi isto que
+  fez `uv run pytest` parar de fechar: a suíte não falhava, pendurava — e um
+  pytest que não termina parece um teste lento, não um defeito.
+
+  O `except BaseException` pega também cancelamento e Ctrl-C, que prendem a
+  thread do mesmo jeito que um erro e são justamente os casos em que ninguém
+  está olhando.
+
+  Guardado por dois testes em `tests/test_db.py` que contam threads de conexão,
+  não exceções: o erro sempre foi propagado certo, o que faltava era o
+  `close()`. Eles fecham o que tiverem vazado antes de falhar, porque um teste
+  sobre vazamento que pendura a suíte reporta o problema como "travou" — o
+  mesmo disfarce de antes.
+
+  Dois achados do caminho: o SQLite **ignora em silêncio** PRAGMA com nome ou
+  valor desconhecido (`PRAGMA journal_mode = NAO_EXISTE` passa sem erro), e por
+  isso a primeira versão do teste não levantava nada e vazou exatamente o que
+  ela existe para pegar.
 - **~~O daemon não sai com SIGTERM.~~** (Consertado.) Estava escrito aqui que
   "algo no desligamento do `lifespan` não é cancelado". Não era. Os quatro
   `shutdown()` do `lifespan` cancelam as suas tasks corretamente.
