@@ -785,7 +785,28 @@ Matriz de integração dos **harnesses de código** (suporte verificado a `Sessi
 
 ### 09 · Launcher de Novo Agente
 
-Modal de inicialização rápida de agentes com configuração completa de contexto: escolha do projeto alvo, harness (`CC`, `CX`, `GM`, `CR`, `LE`), modo de execução (*Interativo*, *Autônomo* ou *Assumir Handoff*), criação de git worktree isolada e pré-visualização das páginas de memória injetadas.
+Inicialização de uma sessão: projeto alvo, agente, modo de execução
+(*Interativo*, *Autônomo* ou *Assumir Handoff*), worktree isolada e as páginas
+de memória que entram no contexto.
+
+**Os agentes são os que o daemon responde em `GET /api/harnesses`**, e cada
+botão carrega a versão encontrada na máquina e o estado da integração (hooks e
+MCP). Agente que o daemon não acha não vira opção — ele recusaria o lançamento
+com *"não está instalado nesta máquina"*, e botão que não pode funcionar é pior
+que botão ausente; quem ficou de fora aparece nomeado embaixo da lista.
+
+Antes, a lista era fixa em `CC CX GM CR LE`, escrita na página: dois daqueles
+(`GM`, `CR`) não têm adaptador no daemon, o `agy` — único instalado na máquina
+onde isto foi escrito — não aparecia, e cada botão trazia uma nota
+(`autônomo`/`ocioso`/`pronto`) que não vinha de lugar nenhum. **E o botão
+▶ INICIAR não funcionava:** a página mandava o crachá de duas letras onde
+`POST /api/sessions` espera o id (`claude-code`), então todo lançamento voltava
+`422 harness desconhecido: CC`. Cada rota, sozinha, estava certa; só o nome
+entre elas discordava, e nenhum teste olhava para a montagem da requisição.
+Hoje essa montagem é função pura em `app/assets/paineis/lancador.js`, com teste
+por campo — inclusive a chave de worktree, que a página mandava como `worktree`
+onde a rota lê `use_worktree` (a chave ficava ligada na tela e a sessão rodava
+no checkout do projeto, não numa árvore isolada).
 
 ![09 Launcher Novo Agente](docs/screenshots/09-launcher-novo-agente.png)
 

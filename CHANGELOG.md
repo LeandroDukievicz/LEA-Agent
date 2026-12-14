@@ -38,6 +38,41 @@ Enquanto o LEA não tem release, cada entrada é uma fase da especificação.
 - O mesmo conserto vale para os backends de CLI do lea-agent, que recusavam
   `claude`/`codex` com "requer '<x>' instalado e disponível no PATH".
 
+### O botão ▶ INICIAR nunca tinha funcionado
+
+- **Todo lançamento voltava `422 harness desconhecido: CC`.** O seletor de
+  agente mandava o crachá de duas letras da interface onde `POST /api/sessions`
+  resolve por id (`claude-code`). Cada rota, sozinha, estava certa — havia até
+  teste de aceitação lançando com o id correto. O defeito morava **entre** as
+  pontas, numa montagem de requisição escrita no `index.html`, que nenhum teste
+  alcançava.
+- **A chave de worktree nunca chegava ao daemon:** a página mandava `worktree`,
+  a rota lê `use_worktree`. A chave ficava ligada na tela e a sessão rodava no
+  checkout do projeto em vez de numa árvore isolada — com
+  `--dangerously-skip-permissions` no config da frota, essa é justamente a
+  diferença que a chave existe para fazer.
+- **Assumir handoff ia para a rota errada.** `/api/sessions` com
+  `mode: 'handoff'` cria uma sessão que se diz continuação de um trabalho que
+  ninguém assumiu: o handoff seguia pendente e a página dele não entrava na
+  memória injetada. Quem faz isso é `POST /api/handoffs/<id>/claim`, que deriva
+  projeto e modo do próprio handoff e marca o claim depois que o processo sobe.
+  A ação `reivindicar` da loja existia para essa rota e também não podia
+  funcionar: estava sem `corpo`, mandava `{}`, e a rota recusa sem `harness`.
+- **A tarefa vazia virava prompt.** Sem texto, a página mandava "sessão
+  interativa em `<projeto>`" — e a tarefa é o **primeiro prompt** do CLI, então
+  o agente começava respondendo a um rótulo de cortesia. Vazio segue vazio.
+- **A lista de agentes agora é a do daemon.** Era fixa em `CC CX GM CR LE`:
+  `GM` e `CR` não têm adaptador, o `agy` — único instalado na máquina onde isto
+  foi escrito — não aparecia, e cada botão trazia uma nota
+  (`autônomo`/`ocioso`/`pronto`) sem origem nenhuma. Agora cada opção carrega a
+  versão encontrada e o estado de hooks e MCP, e agente que o daemon não acha
+  não vira botão: ele recusaria o lançamento, e botão que não pode funcionar é
+  pior que botão ausente.
+- Montar a requisição virou função pura em `app/assets/paineis/lancador.js`,
+  testada campo a campo, mais um teste de aceitação que tira o id da resposta de
+  `GET /api/harnesses` e o usa no corpo de `POST /api/sessions` — o caminho que
+  a tela faz.
+
 ### O sistema passa a conhecer o LEA (Fase 7)
 
 - **`lea install`** escreve três arquivos no escopo do usuário, sem `sudo`:

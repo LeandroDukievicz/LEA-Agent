@@ -44,6 +44,48 @@ async def test_matriz_de_harnesses(daemon: dict) -> None:
         assert estado["hooks"] in {"ok", "error", "missing"}
 
 
+async def test_o_id_que_a_matriz_mostra_e_o_id_que_o_launcher_aceita(
+    daemon: dict, repo_git: Path, harness_falso: None
+) -> None:
+    """As duas rotas precisam chamar o harness pelo mesmo nome.
+
+    O painel montava o seletor de agente com uma lista fixa de códigos de duas
+    letras e mandava o código em ``POST /api/sessions``, que resolve por id:
+    todo lançamento voltava ``422 harness desconhecido: CC``. O botão ▶ INICIAR
+    estava morto e nada na suíte notava, porque cada rota, sozinha, estava
+    certa. Este teste liga uma na outra -- o id sai da resposta da matriz e
+    entra no corpo do lançamento, que é o caminho que a tela faz.
+    """
+    client, headers = daemon["client"], daemon["headers"]
+    projeto = (
+        await client.post("/api/projects", headers=headers, json={"path": str(repo_git)})
+    ).json()
+
+    matriz = (await client.get("/api/harnesses", headers=headers)).json()["harnesses"]
+    escolhido = next(h for h in matriz if h["id"] == "claude-code")
+
+    aceito = await client.post(
+        "/api/sessions",
+        headers=headers,
+        json={"harness": escolhido["id"], "project_id": projeto["id"], "task": "oi"},
+    )
+    assert aceito.status_code == 201, aceito.text
+    parada = await client.post(
+        f"/api/sessions/{aceito.json()['id']}/stop", headers=headers
+    )
+    assert parada.status_code == 200, parada.text
+
+    # E o crachá da interface continua sendo crachá: mandar ele é erro, não um
+    # apelido que o daemon resolve por acaso.
+    recusado = await client.post(
+        "/api/sessions",
+        headers=headers,
+        json={"harness": escolhido["code"], "project_id": projeto["id"], "task": "oi"},
+    )
+    assert recusado.status_code == 422
+    assert escolhido["code"] in recusado.json()["detail"]
+
+
 async def test_ciclo_de_vida_completo_de_uma_sessao(
     daemon: dict, repo_git: Path, harness_falso: None
 ) -> None:

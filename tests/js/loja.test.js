@@ -966,6 +966,31 @@ test('agir lança sessão e para sessão nas rotas certas', async () => {
   loja.parar();
 });
 
+test('reivindicar manda o harness, que é o que a rota de claim exige', async () => {
+  // A ação existia sem `corpo`: mandava `{}` e a rota respondia
+  // `422 campo obrigatório: harness`. Não havia como assumir um handoff.
+  const {loja, http} = await iniciada({http: servidor({
+    '/api/handoffs/hf-0x1bb0/claim': {id: 's-novo', mode: 'handoff'}
+  })});
+  const r = await loja.agir('reivindicar',
+    {id: 'hf-0x1bb0', harness: 'claude-code', task: 'continuar', use_worktree: true});
+  assert.strictEqual(r.ok, true);
+  const pedido = http.ultima('/api/handoffs/hf-0x1bb0/claim');
+  assert.strictEqual(pedido.metodo, 'POST');
+  assert.deepStrictEqual(JSON.parse(pedido.opcoes.body), {
+    harness: 'claude-code', task: 'continuar', use_worktree: true
+  });
+  loja.parar();
+});
+
+test('reivindicar sem harness para antes da rede', async () => {
+  const {loja} = await iniciada({});
+  const r = await loja.agir('reivindicar', {id: 'hf-0x1bb0'});
+  assert.strictEqual(r.ok, false);
+  assert.match(r.erro, /harness/);
+  loja.parar();
+});
+
 test('escrita recusada pelo daemon devolve o erro, sem fingir sucesso', async () => {
   const {loja} = await iniciada({http: servidor({'/api/sessions': (rota, opcoes) => {
     if (opcoes && opcoes.method === 'POST') return resposta(422, {detail: 'harness desconhecido'});

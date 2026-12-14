@@ -16,6 +16,7 @@
 <script src="assets/paineis/canais.js"></script>
 <script src="assets/paineis/console.js"></script>
 <script src="assets/paineis/memoria.js"></script>
+<script src="assets/paineis/lancador.js"></script>
 <script src="assets/dc-runtime.js"></script>
 </head>
 <body>
@@ -1174,15 +1175,18 @@ html,.lea-scroll{scrollbar-gutter:stable}
       </div>
       <div style="display:flex;flex-direction:column;gap:10px">
         <div style="display:flex;align-items:center;gap:10px"><span style="font:700 11px/1 'JetBrains Mono',monospace;color:#0a0a0f;background:#00f0ff;padding:3px 5px">02</span><span style="font:700 15px/1 'Rajdhani',sans-serif;letter-spacing:.14em;color:#e6edf3">AGENTE</span><span style="font:400 10.5px/1 'JetBrains Mono',monospace;color:#7e8c9b">qual harness vai rodar</span></div>
-        <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px">
-          <sc-for list="{{ agentOpts }}" as="a" hint-placeholder-count="5">
-            <button sc-camel-on-click="{{ a.pick }}" style="cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px;background:{{ a.bg }};color:{{ a.color }};border:1px solid {{ a.bc }}">
-              <span style="font:700 11px/1 'JetBrains Mono',monospace">{{ a.hCode }}</span>
+        <div style="display:grid;grid-template-columns:repeat({{ agentCols }},minmax(0,1fr));gap:8px">
+          <sc-for list="{{ agentOpts }}" as="a" hint-placeholder-count="3">
+            <button sc-camel-on-click="{{ a.pick }}" style="cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px;background:{{ a.bg }};color:{{ a.color }};border:1px solid {{ a.bc }};text-align:left">
+              <span style="font:700 11px/1 'JetBrains Mono',monospace">{{ a.hCode }} <span style="font-weight:400;opacity:.75">{{ a.ver }}</span></span>
               <span style="font:700 15px/1 'Rajdhani',sans-serif;letter-spacing:.06em">{{ a.label }}</span>
-              <span style="font:400 9.5px/1 'JetBrains Mono',monospace;color:{{ a.noteColor }}">{{ a.note }}</span>
+              <span style="font:400 9.5px/1.45 'JetBrains Mono',monospace;color:{{ a.noteColor }}">{{ a.note }}</span>
             </button>
           </sc-for>
         </div>
+        <sc-if value="{{ agentAviso.vazio }}">
+          <div style="font:400 10px/1.5 'JetBrains Mono',monospace;color:{{ agentAviso.cor }}">{{ agentAviso.texto }}</div>
+        </sc-if>
       </div>
       <div style="display:flex;flex-direction:column;gap:10px">
         <div style="display:flex;align-items:center;gap:10px"><span style="font:700 11px/1 'JetBrains Mono',monospace;color:#0a0a0f;background:#00f0ff;padding:3px 5px">03</span><span style="font:700 15px/1 'Rajdhani',sans-serif;letter-spacing:.14em;color:#e6edf3">MODO</span><span style="font:400 10.5px/1 'JetBrains Mono',monospace;color:#7e8c9b">como você quer acompanhar</span></div>
@@ -1277,7 +1281,7 @@ class Component extends DCLogic {
     screen:this.props.startScreen||'overview', now:new Date(), memTab:'page', treeSel:'decaimento',
     sessFilter:'ALL', skillFilter:'Todas', claimed:{}, cronSel:2, modelOpen:false, model:'claude-sonnet-4.5',
     input:'/', expanded:{t2:true}, extraMsgs:[], liveFeed:[], feedN:0,
-    projSel:null, lAgent:'CC', lMode:'interativo', lBranch:'feat/', lTask:'', lWorktree:true, lMemOff:{}, boot:null,
+    projSel:null, lAgent:null, lMode:'interativo', lBranch:'feat/', lTask:'', lWorktree:true, lMemOff:{}, boot:null,
     modal:false, npPath:'', npName:'', thread:'s-c4d2', pins:{'s-c4d2':true}, launcher:false, lProj:'lea-core',
     dadosTick:0
   };
@@ -1447,8 +1451,13 @@ class Component extends DCLogic {
       pick:()=>set({lProj:x.projetoId,lMode:'interativo',lTask:'',lBranch:'feat/'}),
       bg:a?'rgba(0,240,255,.08)':'transparent',bc:a?C.cyan:'#325f6f',color:a?C.cyan:'#e6edf3',
       hoTxt:x.hasHandoff?'1 handoff pendente':x.activeTxt,hoColor:x.hasHandoff?C.mag:'#677b8e'}});
-    const AG=['CC','CX','GM','CR','LE'].map(k=>{const a=s.lAgent===k;const H=HS[k];return {...H,label:H.name,pick:()=>set({lAgent:k}),
-      bg:a?H.hColorSolid:'transparent',color:a?'#0a0a0f':H.hColorSolid,bc:a?H.hColorSolid:'#325f6f',note:k==='LE'?'autônomo':k==='GM'?'ocioso':'pronto',noteColor:a?'#0a0a0f':'#7e8c9b'}});
+    // O seletor de agente vem de GET /api/harnesses, e o que ele carrega é o
+    // `id` que o daemon aceita em POST /api/sessions -- não o código de duas
+    // letras da interface, que voltava 422.
+    const la=window.LeaPaineis.lancador.agentes(dados,UI,{escolhido:s.lAgent});
+    const AG=la.agentes;
+    AG.forEach(a=>{a.pick=()=>set({lAgent:a.id})});
+    const agente=la.escolhido;
     const modesRaw=[['interativo','INTERATIVO','abre o console e você conduz'],['autonomo','AUTÔNOMO','roda sozinho e avisa no Telegram']];
     if(LP.handoff) modesRaw.push(['handoff','ASSUMIR HANDOFF',LP.handoff+' · '+LP.handoffTitle]);
     const modes=modesRaw.map(m=>{const a=s.lMode===m[0];return {label:m[1],desc:m[2],
@@ -1466,23 +1475,23 @@ class Component extends DCLogic {
       texto:'o daemon não informa quais páginas entram nesta sessão (tree é global)'};
     const isHo=s.lMode==='handoff'&&!!LP.handoff;
     const launch=()=>{
-      const sid='s-'+hex();const br=s.lWorktree?s.lBranch:LP.branch;const task=s.lTask.trim()||'sessão interativa em '+LP.id;
-      const lines=[
-        `lea run ${HS[s.lAgent].name} --project ${LP.id} --mode ${s.lMode}`,
-        s.lWorktree?`worktree criada em .lea/wt/${sid} → ${br}`:`usando checkout atual (${LP.branch})`,
-        'hooks SessionStart · PostToolUse · Stop instalados',
-        'MCP lea.memory conectado (:7420)',
-        `${memOn.length} páginas de memória injetadas (${memTk}k tokens)`,
-        isHo?`handoff ${LP.handoff} assumido por ${HS[s.lAgent].name}`:'tarefa registrada na wiki do projeto',
-        `sessão ${sid} ativa`
-      ];
+      // Sem agente que possa rodar não há o que lançar. O botão fica, o clique
+      // não vira requisição que o daemon recusaria.
+      if(!agente) return;
+      // A rota e o corpo saem do mapeador, que tem teste: os nomes dos campos
+      // são contrato com o daemon, e era aí que estava o defeito. Assumir
+      // handoff tem rota própria (`/api/handoffs/<id>/claim`), que deriva
+      // projeto e modo do handoff e fixa a página dele na memória injetada.
+      const req=window.LeaPaineis.lancador.lancamento(agente,{projetoId:LP.projetoId,
+        modo:isHo?'handoff':s.lMode,tarefa:s.lTask,branch:s.lWorktree?s.lBranch:null,worktree:s.lWorktree,
+        handoff:isHo?LP.handoff:null});
+      if(!req) return;
       // Lançar é escrita no daemon, não mudança de estado local: o protótipo
       // fingia a sessão nascendo, inventava um id e desenhava uma animação de
       // boot que nunca correspondeu a processo nenhum.
       set({launcher:false,screen:'console',extraMsgs:[],input:'',lTask:'',lMode:'interativo',
         claimed:isHo?{...s.claimed,[LP.handoff]:ts(s.now)}:s.claimed,boot:null});
-      if(window.LeaDados) window.LeaDados.agir('lancar',{project_id:LP.projetoId,harness:s.lAgent,
-        mode:s.lMode==='autonomo'?'autonomous':(isHo?'handoff':'interactive'),task,branch:br,worktree:s.lWorktree})
+      if(window.LeaDados) window.LeaDados.agir(req.acao,req.dados)
         .then(r=>{if(r&&r.ok&&r.dados&&r.dados.id) set({thread:r.dados.id});});
     };
     const addProject=()=>{const path=s.npPath.trim();if(!path)return;
@@ -1496,10 +1505,10 @@ class Component extends DCLogic {
 
     return {
       threadGroups, th, threadCount:conversas.length, runningCount:contadores?contadores.sessions_active:'—',
-      projList, P:{...P,launchHere:()=>openL(P.id)}, running, hasRunning:running.length>0, noRunning:running.length===0, agentOpts:AG, modes, memRows, memSummary:memTk,
+      projList, P:{...P,launchHere:()=>openL(P.id)}, running, hasRunning:running.length>0, noRunning:running.length===0, agentOpts:AG, agentCols:la.agentesColunas, agentAviso:la.agentesAviso, modes, memRows, memSummary:memTk,
       lBranch:s.lBranch, lTask:s.lTask, onBranch:e=>set({lBranch:e.target.value}), onTask:e=>set({lTask:e.target.value}),
       wtMark:s.lWorktree?'▣':'□', wtColor:s.lWorktree?C.cyan:'#677b8e', toggleWt:()=>set({lWorktree:!s.lWorktree}), branchOpacity:s.lWorktree?1:.4,
-      launchSummary:`${HS[s.lAgent].name} em ${LP.id} · ⎇ ${s.lWorktree?s.lBranch:LP.branch} · ${memOn.length} páginas`, launchNext:isHo?'assume o handoff e abre a sessão no console':s.lMode==='autonomo'?'roda em segundo plano; você acompanha pela lista RODANDO':'abre a nova sessão no console', launch, projOpts, launcher:s.launcher, closeLauncher:()=>set({launcher:false}), navGroups, goProjetos:()=>set({screen:'projetos'}),
+      launchSummary:`${agente?agente.label:'nenhum agente'} em ${LP.id} · ⎇ ${s.lWorktree?s.lBranch:LP.branch} · ${memOn.length} páginas`, launchNext:isHo?'assume o handoff e abre a sessão no console':s.lMode==='autonomo'?'roda em segundo plano; você acompanha pela lista RODANDO':'abre a nova sessão no console', launch, projOpts, launcher:s.launcher, closeLauncher:()=>set({launcher:false}), navGroups, goProjetos:()=>set({screen:'projetos'}),
       modal:s.modal, openModal:()=>set({modal:true}), closeModal:()=>set({modal:false}), npPath:s.npPath, npName:s.npName,
       onNpPath:e=>set({npPath:e.target.value}), onNpName:e=>set({npName:e.target.value}), addProject,
       newSession:()=>openL(s.screen==='console'?curT.proj:P.id), goMemoria:()=>set({screen:'memoria'}), 

@@ -283,6 +283,10 @@ app **pela leitura**. Ver `docs/painel.md`.
 - **Detectar e executar não podem discordar.** Quem procura o executável fora do
   `PATH` tem que entregar o caminho encontrado a quem vai executá-lo; senão o
   daemon mostra o agente na tela e falha ao abri-lo.
+- **O nome que a interface mostra não é o nome que o daemon aceita.** Crachá de
+  duas letras (`CC`) é da tela; `claude-code` é o id. Trocar um pelo outro no
+  corpo de uma requisição dá 422 — e foi o que manteve o botão ▶ INICIAR morto
+  desde que existe.
 - **Quem abre um WebSocket também lê dele.** Handler que só escreve não
   percebe o cliente sumindo nem o desligamento do servidor, e prende o
   processo inteiro: o uvicorn espera a conexão terminar antes de sair.

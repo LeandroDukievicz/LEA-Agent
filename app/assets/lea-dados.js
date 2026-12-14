@@ -1226,9 +1226,21 @@
       suja: ['projetos', 'contadores']
     },
     reivindicar: {
-      exige: ['id'],
+      // A rota recusa sem harness (`422 campo obrigatório: harness`): quem
+      // assume um handoff é um agente, e o daemon não escolhe por ninguém.
+      // Sem este `corpo` a ação mandava `{}` e não podia funcionar nunca.
+      exige: ['id', 'harness'],
       metodo: 'POST',
       rota: function (d) { return '/api/handoffs/' + id(d.id) + '/claim'; },
+      corpo: function (d) {
+        return {
+          harness: d.harness,
+          task: d.task || '',
+          branch: d.branch,
+          use_worktree: !!d.use_worktree
+        };
+      },
+      // Projeto e modo não vão: quem os define é o handoff assumido.
       suja: ['handoffs', 'sessoes', 'contadores']
     }
   };

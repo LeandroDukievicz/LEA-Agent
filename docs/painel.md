@@ -184,6 +184,13 @@ de um estado começa a divergir entre duas telas.
 | `sessoes` | `sessions`, `sessFilters`, `handoffs`, `pendingCount` |
 | `automacoes` | `crons`, `selCron` |
 | `canais` | `matrix`, `platforms` |
+| `lancador` | `agentes`, `agentesAviso`, `agentesColunas`, `escolhido` |
+
+O `lancador` é o único que também monta **escrita**: `lancamento(escolhido,
+pedido)` devolve `{acao, dados}` — qual ação da loja chamar e com que corpo.
+Isso está aqui, e não no template, porque o nome de cada campo é contrato com o
+daemon, e era exatamente ali que o launcher estava quebrado (ver abaixo). Mapear
+leitura é testável; montar escrita no `index.html` não era testável por ninguém.
 
 ## O que o servidor ainda não tinha
 
@@ -209,6 +216,49 @@ a borda real.
    lista de requisições**. Tela que não aparece na lista não está ligada,
    qualquer que seja o resultado dos testes.
 3. Daemon desligado: a página tem que mostrar erro, não dado plausível.
+
+## O launcher: três campos errados numa requisição só
+
+O botão ▶ INICIAR **nunca funcionou**. Não por uma rota faltando: por nomes que
+discordavam entre a página e o daemon, numa montagem de requisição que nenhum
+teste olhava.
+
+| o que a página mandava | o que a rota lê | efeito |
+|---|---|---|
+| `harness: 'CC'` | id (`claude-code`) | `422 harness desconhecido: CC` em **todo** lançamento |
+| `worktree: true` | `use_worktree` | a chave ficava ligada na tela e a sessão rodava no checkout do projeto, não numa árvore isolada |
+| `mode: 'handoff'` em `/api/sessions` | `POST /api/handoffs/<id>/claim` | sessão marcada como continuação de um handoff que seguia pendente, sem a página dele na memória injetada |
+
+O terceiro é o mais sutil: `/api/sessions` aceita `mode: 'handoff'` porque a
+coluna aceita, mas quem assume um handoff é a rota de claim — ela deriva projeto
+e modo do próprio handoff, fixa a página dele como primeira do contexto e marca
+o claim **depois** que o processo sobe. A loja já tinha a ação `reivindicar`
+para essa rota, e ela também não podia funcionar: estava sem `corpo`, mandava
+`{}`, e a rota recusa sem `harness`.
+
+Por que a suíte ficou verde com isso: cada rota, sozinha, estava certa, e havia
+teste de aceitação lançando sessão com `"harness": "claude-code"` — o id, como o
+daemon quer. O defeito morava **entre** as duas pontas. Agora há teste de
+aceitação que tira o id da resposta de `GET /api/harnesses` e o usa no corpo de
+`POST /api/sessions`, que é o caminho que a tela faz, e que confirma que o
+crachá de duas letras continua sendo recusado.
+
+O seletor de agente também era uma lista fixa (`CC CX GM CR LE`) com notas
+escritas à mão (`autônomo`/`ocioso`/`pronto`). Dois daqueles não têm adaptador
+no daemon e o `agy`, único instalado na máquina, não aparecia. A lista agora é a
+resposta de `GET /api/harnesses`.
+
+## O daemon tem que dizer a mesma coisa, quem quer que o tenha iniciado
+
+Com o daemon rodando pelo serviço do systemd, `GET /api/harnesses` respondia
+`installed: false · hooks: missing · mcp: missing` para Claude Code e Codex
+instalados e funcionando — e CANAIS & AGENTES mostrava os dois como ausentes. O
+`systemd --user` recebe o `PATH` do PAM, que não tem o diretório do `nvm`.
+
+Não é um defeito do painel: a tela mostrou fielmente o que o daemon respondeu. É
+o caso de um dado que **muda conforme quem iniciou o processo** — o mesmo
+comando, pelo terminal, respondia `installed: true`. Por isso virou invariante
+em `docs/arquitetura.md`, e a checagem agora procura fora do `PATH` também.
 
 ## Dois defeitos pré-existentes que esta ligação revelou
 
